@@ -1,0 +1,44 @@
+---
+title: 'Centro de ayuda'
+sidebarTitle: 'Soporte'
+description: 'Cómo obtener ayuda con la API de Cauze: chat, correo, estado del servicio y preguntas frecuentes.'
+---
+
+¿Trabado con algo? Te ayudamos a integrar y a resolver cualquier problema con la API.
+
+## Habla con nosotros
+
+<CardGroup cols={2}>
+  <Card title="Chat en vivo" icon="comments" href="https://cauze.ai">
+    El asistente de Cauze responde al tiro en la consola y en cauze.ai. Si necesitas una persona, te derivamos al equipo por el mismo chat.
+  </Card>
+  <Card title="Correo" icon="envelope" href="mailto:soporte@cauze.ai">
+    Escríbenos a **soporte@cauze.ai**. Respondemos en horario hábil (L a V, 9:00 a 19:00, hora de Chile).
+  </Card>
+</CardGroup>
+
+## Antes de escribir
+
+La mayoría de las dudas se resuelven solas:
+
+- **¿Qué significa un error?** Cada código está documentado en [Errores](/api-reference/v2/errors), con la causa y cómo resolverlo.
+- **¿Cómo empiezo?** Parte por el [Quickstart](/quickstart): creas una API key de sandbox y haces tu primer request en minutos.
+- **¿Cómo conecto una empresa?** Mira [Cauze Connect](/api-reference/v2/connect/cauze-connect) para embeber el flujo de conexión en tu producto.
+- **¿Sandbox o producción?** El sandbox es gratis y no llega al SII; revisa [Errores en sandbox](/guias/errores-en-sandbox).
+
+## Cuando reportes un problema
+
+Para resolverlo rápido, incluye:
+
+1. El **endpoint** y el método (por ejemplo `POST /api/v2/documents/batch`).
+2. El **`request_id`** de la respuesta (viene en el cuerpo del error).
+3. Si fue en **sandbox** o **producción**.
+4. El RUT de la empresa involucrada, si aplica.
+
+<Note>
+Nunca nos envíes por chat o correo tu API key de producción ni claves tributarias. El equipo nunca te las va a pedir.
+</Note>
+
+## Estado del servicio
+
+Si algo del SII o de un banco está caído, lo verás reflejado en los códigos de error (`sii_unavailable`, `service_unavailable`). Reintentamos automáticamente con backoff; tú puedes reintentar más tarde sin duplicar documentos.
