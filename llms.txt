@@ -1,0 +1,253 @@
+# Cauze
+
+> Cauze es una plataforma chilena de facturación electrónica con API REST y servidor MCP. Emite documentos tributarios electrónicos (DTE) directo al SII (Servicio de Impuestos Internos de Chile) como facturador de mercado, y también puede integrarse con el facturador gratuito del SII. Sobre la misma API cobra con link de pago, cede facturas, lee los libros del SII y concilia el banco.
+
+Este archivo resume qué es Cauze, cuándo conviene usarla y dónde está cada página de la documentación. La referencia completa de la API v2 en Markdown está en https://docs.cauze.ai/llms-full.txt (generada desde la especificación OpenAPI).
+
+## Datos clave
+
+- Cauze ofrece API bancaria (movimientos y saldos de bancos chilenos) y API del SII (lectura de RCV, DTE y emisión) en una sola integración. Guías: https://docs.cauze.ai/guias/movimientos-bancarios y https://docs.cauze.ai/guias/lectura-sii
+- API REST v2: `https://api.cauze.ai/v2`. Autenticación con el header `Authorization: Api-Key <tu_key>` (no `Bearer`).
+- Especificación OpenAPI 3.0: https://docs.cauze.ai/api-reference/openapi-v2.json
+- Servidor MCP: `https://mcp.cauze.ai/mcp` (Streamable HTTP, OAuth 2.1 con PKCE y registro dinámico; sin API key). Claude Code: `claude mcp add --transport http cauze https://mcp.cauze.ai/mcp`
+- Precio de la API (developers): Facturación 0,5 UF al mes por empresa enrolada (100 documentos o 1.000 boletas), Lectura SII 0,2 UF, bancos 0,35 UF por banco, recaudación 2% + IVA. Sandbox gratis, sin mínimo, solo API. Los planes web (desde 0,3 UF) son otro producto. Detalle: https://developers.cauze.ai/pricing
+- API keys en https://developers.cauze.ai/console. Las keys nuevas nacen en sandbox: la emisión se simula (folio `SANDBOX-{n}`) y nada llega al SII. El sandbox es gratis.
+- Emisión masiva: `POST /v2/documents/batch/`, hasta 500 documentos por llamada, con header `Idempotency-Key` (reintentar con la misma clave no vuelve a emitir) y `X-Use-Defaults: true`. El resultado llega por webhook (`document.issued`, `document.rejected`, `document.issue_failed`), firmado con HMAC-SHA256 en `X-Pana-Signature` sobre el cuerpo crudo.
+- Las empresas se conectan con Cauze Connect (widget); el integrador nunca ve la clave del SII. Una API key opera sobre todas las empresas conectadas a su usuario.
+- Documentos: factura 33, factura exenta 34, boleta 39, boleta exenta 41, factura de compra 46, guía de despacho 52, nota de débito 56, nota de crédito 61, boleta de honorarios 80 y 90, exportación 110, 111 y 112.
+- Ids de la API v2: strings opacos con prefijo (`docu_…` documento, `ment_…` empresa, `cred_…` conexión, `dowe_…` webhook).
+
+## Cuándo usar Cauze
+
+- Necesitas emitir DTE al SII de Chile desde tu software (SaaS, ERP, e-commerce, marketplace, sistema de reservas) por API.
+- Facturas para muchas empresas con una sola integración (multiempresa): cada cliente conecta su empresa con Cauze Connect y tú emites eligiendo el emisor por RUT.
+- Necesitas volumen o formato que el facturador gratuito del SII no permite: Cauze es facturador de mercado, sin sus límites de referencias, líneas, monto o volumen.
+- Quieres emitir en lote (hasta 500 documentos por llamada) con idempotencia y webhooks.
+- Quieres cobrar con link de pago (Transbank) y que la boleta o factura se emita al pagar.
+- Necesitas ceder facturas a un factoring, leer el Registro de Compras y Ventas del SII o programar facturación recurrente.
+- Construyes un agente de IA que factura, cobra o concilia: hay servidor MCP y la API está pensada para tool calling.
+
+## Cuándo no usar Cauze
+
+- Emites unas pocas facturas al mes a mano y no necesitas API: el portal gratuito del SII o la plataforma web de Cauze son más simples.
+- Necesitas facturar fuera de Chile: Cauze emite documentos del SII chileno.
+- Ya tienes un ERP con facturador de mercado propio y no necesitas automatizar nada más.
+
+## Facturador de mercado vs facturador gratuito del SII
+
+- Cauze es facturador de mercado: emite directo al SII con los folios (CAF) y el certificado de la empresa.
+- También se integra con el facturador gratuito del SII, para empezar a emitir de inmediato con la clave del SII de la empresa.
+- Límites del facturador gratuito del SII: hasta 3 referencias y 10 líneas de detalle por documento, alrededor de $100 millones por factura y del orden de 600 a 700 facturas al mes. El facturador de mercado de Cauze no tiene esos límites.
+- Las dos opciones tienen el mismo precio. Cuál se usa lo define la configuración de cada empresa; las llamadas a la API son las mismas.
+
+## Precios (UF, mensual)
+
+API para developers e integradores (valores netos, más IVA):
+- Facturación: 0,5 UF al mes por empresa enrolada, sin precio mínimo. Hasta 100 documentos o 1.000 boletas al mes por empresa. Solo por API.
+- Lectura SII: 0,2 UF al mes por empresa.
+- Lectura bancaria: 0,35 UF al mes por banco.
+- Recaudación (link de pago): 2% + IVA de lo recaudado, sin costo fijo.
+- Sandbox y base de datos de empresas del SII: gratis.
+
+Planes de la plataforma web (son otro producto, no son precios de la API; para emitir desde cauze.ai sin integrar): Independent 0,3 UF (10 documentos y 100 boletas), Starter 1,0 UF (70 documentos y 700 boletas, incluye cobranza y acceso a la API solo para las empresas de tu propia cuenta; para integrar a tus clientes, la API cuesta 0,5 UF por empresa), Pro 2,2 UF (200 documentos y 2.000 boletas, incluye cesiones), Enterprise desde 4,5 UF (1.000 documentos y 10.000 boletas, hasta 3 razones sociales). Conciliación bancaria: 1,0 UF al mes (1 banco incluido).
+
+Ejemplo: 10 empresas facturando por la API = 5 UF al mes.
+
+Detalle: https://docs.cauze.ai/precios · https://developers.cauze.ai/pricing
+
+## Empezar
+
+- [Tu primera llamada en 2 minutos](https://docs.cauze.ai/quickstart)
+- [Emitir facturas en lote](https://docs.cauze.ai/guias/emision-masiva)
+- [Recibir avisos de estado (webhooks)](https://docs.cauze.ai/guias/webhooks)
+- [Construir agentes de IA](https://docs.cauze.ai/agentes/introduccion)
+- [Cómo elegir una API de facturación electrónica en Chile](https://docs.cauze.ai/elegir-api-facturacion-electronica)
+- SDKs oficiales: Node.js/TypeScript `npm install cauze` (https://www.npmjs.com/package/cauze, código en https://github.com/cauze-ai/cauze-node) y Python `pip install cauze` (https://pypi.org/project/cauze/, código en https://github.com/cauze-ai/cauze-python). Ejemplos: https://github.com/cauze-ai/cauze-examples. Servidor MCP: `io.github.cauze-ai/cauze` en https://mcp.cauze.ai/mcp
+- Sitio: https://www.cauze.ai · Portal developers: https://developers.cauze.ai · Soporte: soporte@cauze.cl
+
+## Índice de páginas (API v2)
+
+
+### Guía de Usuario
+
+- [API de facturación electrónica para Chile (SII)](https://docs.cauze.ai/): Documentación de la API de Cauze: emite facturas, boletas, notas de crédito y guías de despacho (DTE) al SII de Chile, cobra con link de pago, cede facturas y conecta agentes de IA por MCP.
+- [Tu primera llamada a la API de facturación electrónica en 2 minutos](https://docs.cauze.ai/quickstart): Crea una API key de sandbox gratis en developers.cauze.ai, haz tu primera llamada a la API de Cauze y emite una factura electrónica de prueba (DTE 33) sin tocar el SII.
+- [Paso a paso: empezar a facturar con Cauze](https://docs.cauze.ai/user-guide/getting-started): Guía para empezar a emitir facturas electrónicas al SII con Cauze: cuenta, API key de sandbox, primera factura desde la plataforma o por API y webhooks.
+- [Autenticación de la API (API key)](https://docs.cauze.ai/user-guide/authentication): Cómo autenticarte en la API de facturación electrónica de Cauze con el header Authorization: Api-Key, crear keys de sandbox y producción, permisos por alcance y errores 401.
+- [Precios de la API de facturación electrónica](https://docs.cauze.ai/precios): Precio de la API de Cauze en UF: facturación 0,5 UF al mes por empresa enrolada, boletas de honorarios $9.990 al mes por persona, lectura SII 0,2 UF, bancos 0,35 UF por banco y recaudación 2% + IVA. Sandbox gratis, sin mínimo. Los planes web son otro producto.
+- [Emitir facturas electrónicas en lote por API](https://docs.cauze.ai/guias/emision-masiva): Cómo emitir hasta 200 facturas, boletas o notas de crédito (DTE) al SII en una sola llamada a la API de Cauze, sin duplicados y con el resultado de cada documento por webhook.
+- [Recibir avisos de estado de tus DTE con webhooks](https://docs.cauze.ai/guias/webhooks): Configura webhooks de Cauze para saber cuándo una factura electrónica se emite, la rechaza el SII, se paga o se anula. Incluye verificación de la firma HMAC-SHA256 y manejo de reintentos.
+- [Probar errores del SII en sandbox](https://docs.cauze.ai/guias/errores-en-sandbox): RUT de receptor de prueba que hacen fallar una emisión en sandbox igual que el SII: no disponible, rechazo, sin autorización y folios agotados, con sus reintentos y webhooks.
+- [Facturar para varias empresas con una sola integración (multiempresa)](https://docs.cauze.ai/guias/multiempresa): Cómo un SaaS, ERP o estudio contable emite facturas electrónicas al SII para muchas empresas con una sola API key de Cauze: conexiones con Cauze Connect, emisor por RUT, webhooks por empresa y reconexión.
+- [Leer el RCV, DTE y boletas de honorarios del SII por API](https://docs.cauze.ai/guias/lectura-sii): Conecta la empresa de tu cliente con Cauze Connect y lee su registro de compras y ventas, sus DTE emitidos y recibidos y sus boletas de honorarios por la API v2.
+- [Leer movimientos bancarios de tus clientes por API](https://docs.cauze.ai/guias/movimientos-bancarios): Conecta el banco de cada cliente con Cauze Connect y lee sus abonos y cargos por la API v2: sesión, webhook connection.active, movimientos con RUT y razón social de la contraparte, sync por cursor y aviso document.paid.
+- [Cobrar con link de pago y emitir la boleta o factura al pagar](https://docs.cauze.ai/guias/link-de-pago): Crea un link de pago con la API de Recaudación de Cauze (Transbank): tu cliente paga con débito, crédito o transferencia y Cauze emite el DTE al SII automáticamente y te avisa por webhook.
+- [Ceder facturas electrónicas (factoring) por API](https://docs.cauze.ai/guias/cesiones): Cómo ceder facturas electrónicas (DTE 33 y 34) a una empresa de factoring con la API de Cesiones de Cauze: genera los AEC, los envía al SII y te entrega el certificado de cesión.
+- [Agentes de IA que facturan, cobran y concilian](https://docs.cauze.ai/agentes/introduccion): Cómo construir agentes de IA que emiten facturas electrónicas al SII, cobran y concilian el banco con Cauze: servidor MCP para Claude, ChatGPT y Cursor, tool calling sobre la API REST y patrones seguros.
+- [Conectar Claude, ChatGPT o Cursor por MCP](https://docs.cauze.ai/user-guide/mcp): Conecta un asistente de IA (Claude, ChatGPT, Cursor, Claude Code) al servidor MCP de Cauze para emitir facturas electrónicas, consultar el SII y conciliar el banco, sin API key.
+- [Cauze connector for Claude](https://docs.cauze.ai/agentes/claude-connector): Connect Claude to Cauze to work with Chilean electronic invoices, clients, collections, bank reconciliation and SII tax summaries from the conversation.
+- [Tool calling sobre la API de facturación electrónica](https://docs.cauze.ai/agentes/tool-calling): Definiciones de herramientas (JSON Schema) para que tu propio agente de IA busque contribuyentes por RUT, prepare y emita facturas electrónicas al SII con confirmación humana y consulte su estado usando la API REST de Cauze.
+- [SDKs oficiales para Node.js y Python](https://docs.cauze.ai/sdks/introduccion): SDKs oficiales de la API de facturación electrónica de Cauze: npm install cauze (Node.js y TypeScript) y pip install cauze (Python). Emite facturas al SII, links de pago, cesiones y webhooks.
+- [Cómo elegir una API de facturación electrónica en Chile](https://docs.cauze.ai/elegir-api-facturacion-electronica): Guía para developers: facturador de mercado vs facturador gratuito del SII, límites reales de cada uno, qué preguntarle a una API de facturación electrónica en Chile y cuándo Cauze es (o no es) la opción correcta.
+- [Tipos de documentos tributarios electrónicos (DTE) del SII](https://docs.cauze.ai/user-guide/documents): Guía de todos los DTE que emite la API de Cauze en Chile: factura 33, exenta 34, boletas 39 y 41, factura de compra 46, guía de despacho 52, notas 56 y 61, honorarios 80 y 90 y exportación 110, 111 y 112.
+- [Tipos de credenciales del SII y bancos](https://docs.cauze.ai/user-guide/credential-types): Tipos de credenciales de Cauze (credential_type): clave tributaria del SII, clave de empresa del SII, certificado digital y bancos chilenos, con sus ids y ejemplos.
+- [Monedas de exportación](https://docs.cauze.ai/user-guide/export-currencies): Códigos de moneda del SII aceptados en facturas de exportación (DTE 110, 111 y 112) emitidas con la API de Cauze.
+- [Países de exportación](https://docs.cauze.ai/user-guide/export-countries): Códigos de país del SII aceptados en facturas de exportación (DTE 110, 111 y 112)
+- [Modalidades de venta de exportación](https://docs.cauze.ai/user-guide/export-sale-modes): Códigos de modalidad de venta del SII aceptados en facturas de exportación (DTE 110, 111 y 112)
+- [Códigos de transporte y Aduana](https://docs.cauze.ai/user-guide/transport-codes): Puertos, unidades de peso y tipos de bulto del SII para guías de despacho de exportación y facturas de exportación
+- [Webhooks: eventos, payloads y firma](https://docs.cauze.ai/user-guide/webhooks): Referencia de los webhooks de Cauze: eventos de documentos tributarios electrónicos (emitido, rechazado por el SII, pagado, anulado), documentos programados y conexiones, payloads, firma HMAC-SHA256 y reintentos.
+- [Novedades de la API (changelog)](https://docs.cauze.ai/changelog): Historial completo de cambios de la API de facturación electrónica de Cauze para Chile: API v1 y v2, emisión de DTE al SII, webhooks, sandbox, Cauze Connect, cesiones, recaudación, folios, libros del SII, servidor MCP y SDKs.
+
+### API Facturación
+
+- [API de facturación electrónica v2: introducción](https://docs.cauze.ai/api-reference/v2/introduction): API REST v2 de Cauze para emitir facturas, boletas, notas de crédito y guías (DTE) al SII de Chile en lote: autenticación, sandbox, Cauze Connect, webhooks, paginación y errores.
+- [Buscar empresa por RUT (API v2)](https://docs.cauze.ai/api-reference/v2/entities/master-entity): Obtén razón social, actividades económicas y direcciones de un contribuyente chileno a partir de su RUT con la API v2 de Cauze.
+- [Cauze Connect: conectar empresas al SII desde tu SaaS](https://docs.cauze.ai/api-reference/v2/connect/cauze-connect): Cauze Connect es el widget con el que tus usuarios conectan su empresa (SII, facturador de mercado o banco) a tu SaaS sin que veas su clave. Sesión, iframe, eventos y webhook connection.active.
+- [Crear sesión de Cauze Connect (API v2)](https://docs.cauze.ai/api-reference/v2/connect/create-session): Crea la sesión de corta duración con la que tu frontend abre el widget de Cauze Connect. La llama tu backend con tu API key; al navegador solo llega el client_token.
+- [Listar conexiones de empresas (API v2)](https://docs.cauze.ai/api-reference/v2/connections/list): Lista las empresas conectadas a tu integración con Cauze: RUT, giro, dirección, ambiente sandbox o producción y estado de la conexión al SII.
+- [Reautorizar una conexión](https://docs.cauze.ai/api-reference/v2/connections/reauthorize)
+- [Desactivar una conexión de empresa (API v2)](https://docs.cauze.ai/api-reference/v2/connections/delete): Desactiva la conexión de una empresa a tu integración de facturación electrónica con la API v2 de Cauze.
+- [Listar documentos tributarios electrónicos (API v2)](https://docs.cauze.ai/api-reference/v2/documents/list): Lista facturas, boletas y otros DTE emitidos o recibidos por una empresa en Chile, con filtros por folio, fechas, tipo, emisor, json_param y trazas del SII.
+- [Emisión masiva de facturas electrónicas al SII (API v2)](https://docs.cauze.ai/api-reference/v2/documents/batch): POST /v2/documents/batch/: emite hasta 500 facturas, boletas, notas de crédito, guías de despacho o facturas de exportación al SII en una llamada, con Idempotency-Key y resultados por webhook.
+- [Anular facturas con nota de crédito por API (API v2)](https://docs.cauze.ai/api-reference/v2/documents/annulment): POST /v2/documents/actions/batch/: anula facturas, boletas y facturas de exportación ya emitidas emitiendo la nota de crédito que las referencia en el SII.
+- [Obtener un documento tributario electrónico (API v2)](https://docs.cauze.ai/api-reference/v2/documents/get): Detalle completo de un DTE emitido o recibido: folio, montos, emisor, receptor, ítems, referencias, PDF y eventos de la traza del SII.
+- [Consultar estados de un documento (API v2)](https://docs.cauze.ai/api-reference/v2/document-states/list): Historial de estados de un documento tributario electrónico en Cauze: emisión, aceptación o rechazo del SII, pago y anulación.
+- [Registrar un estado de documento (API v2)](https://docs.cauze.ai/api-reference/v2/document-states/create): Registra manualmente un estado o evento de un documento tributario electrónico, por ejemplo un pago, con la API v2 de Cauze.
+- [Listar documentos programados (facturación recurrente, API v2)](https://docs.cauze.ai/api-reference/v2/scheduled-documents/list): Lista las facturas programadas o recurrentes de una empresa en Cauze.
+- [Crear un documento programado (facturación recurrente, API v2)](https://docs.cauze.ai/api-reference/v2/scheduled-documents/create): Programa facturas electrónicas recurrentes (mensuales, anuales u otras frecuencias) que Cauze emite automáticamente al SII.
+- [Obtener un documento programado (API v2)](https://docs.cauze.ai/api-reference/v2/scheduled-documents/get): Detalle de una factura programada o recurrente: frecuencia, próxima emisión, receptor e ítems.
+- [Actualizar un documento programado (API v2)](https://docs.cauze.ai/api-reference/v2/scheduled-documents/update): Modifica la frecuencia, los montos o el receptor de una factura recurrente programada en Cauze.
+- [Vista previa de un documento programado (API v2)](https://docs.cauze.ai/api-reference/v2/scheduled-documents/preview): Revisa cómo quedará la próxima factura de un documento programado antes de que Cauze la emita al SII.
+- [Eliminar un documento programado (API v2)](https://docs.cauze.ai/api-reference/v2/scheduled-documents/delete): Elimina una factura recurrente programada para que Cauze deje de emitirla.
+- [Listar webhooks (API v2)](https://docs.cauze.ai/api-reference/v2/webhooks-pages/list): Lista los webhooks configurados para recibir eventos de documentos tributarios electrónicos, conexiones y cobros en Cauze.
+- [Crear un webhook (API v2)](https://docs.cauze.ai/api-reference/v2/webhooks-pages/create): Crea un webhook por empresa para recibir eventos de facturas electrónicas (emitida, rechazada por el SII, pagada, anulada), con firma HMAC-SHA256.
+- [Obtener un webhook (API v2)](https://docs.cauze.ai/api-reference/v2/webhooks-pages/get): Detalle de un webhook de Cauze: URL, eventos, ambiente, versión de ids y última entrega.
+- [Actualizar un webhook (API v2)](https://docs.cauze.ai/api-reference/v2/webhooks-pages/update): Cambia la URL, los eventos, el ambiente o la versión de ids (api_version) de un webhook de Cauze.
+- [Eliminar un webhook (API v2)](https://docs.cauze.ai/api-reference/v2/webhooks-pages/delete): Elimina un webhook de Cauze para dejar de recibir eventos.
+- [Errores de la API v2](https://docs.cauze.ai/api-reference/v2/errors): Taxonomía de errores de la API v2 de facturación electrónica de Cauze: estructura estable, tipos, códigos, validación de documentos (422) y qué hacer en cada caso.
+- [Códigos de error](https://docs.cauze.ai/api-reference/error-codes): Lista de todos los códigos de error de la API de Cauze, con su causa, cómo resolverlo y si conviene reintentar.
+- [unauthenticated](https://docs.cauze.ai/api-reference/errors/unauthenticated): Falta la API key. La solicitud llegó sin una API key que podamos leer.
+- [forbidden](https://docs.cauze.ai/api-reference/errors/forbidden): Sin acceso. La API key no puede hacer esta operación o no tiene acceso a esta empresa.
+- [company_not_accessible](https://docs.cauze.ai/api-reference/errors/company_not_accessible): Empresa no disponible para esta cuenta. La cuenta conectada no tiene acceso a una empresa con ese RUT, o todavía no tiene ninguna empresa vinculada. Lo devuelven las herramientas del servidor MCP.
+- [sandbox_read_only](https://docs.cauze.ai/api-reference/errors/sandbox_read_only): Operación no disponible con una key de sandbox. Con una API key de sandbox las conexiones de empresas son de solo lectura.
+- [sandbox_key_real_company](https://docs.cauze.ai/api-reference/errors/sandbox_key_real_company): Key de sandbox con una empresa real. Una API key de sandbox solo ve tu Empresa Demo, y la solicitud nombra una empresa real.
+- [bad_request](https://docs.cauze.ai/api-reference/errors/bad_request): Solicitud inválida. No pudimos leer la solicitud.
+- [parameter_missing](https://docs.cauze.ai/api-reference/errors/parameter_missing): Falta un parámetro requerido. La solicitud no trae un campo obligatorio. El campo que falta viene en param.
+- [parameter_invalid](https://docs.cauze.ai/api-reference/errors/parameter_invalid): Parámetro inválido. Un campo tiene un valor o un formato que no aceptamos. El campo viene en param.
+- [rut_invalid](https://docs.cauze.ai/api-reference/errors/rut_invalid): RUT inválido. El RUT enviado no tiene un formato válido o su dígito verificador no corresponde.
+- [validation_error](https://docs.cauze.ai/api-reference/errors/validation_error): Los datos no pasan la validación. Uno o más campos no son válidos. El detalle por campo viene en detail.
+- [unprocessable](https://docs.cauze.ai/api-reference/errors/unprocessable): No se puede procesar. La solicitud está bien formada, pero no cumple una regla del documento o de la operación.
+- [not_found](https://docs.cauze.ai/api-reference/errors/not_found): No encontrado. La ruta o el recurso no existe.
+- [resource_missing](https://docs.cauze.ai/api-reference/errors/resource_missing): El recurso no existe. No existe un recurso con ese id, o no pertenece a tu cuenta.
+- [method_not_allowed](https://docs.cauze.ai/api-reference/errors/method_not_allowed): Método no permitido. La ruta existe, pero no acepta ese método HTTP.
+- [conflict](https://docs.cauze.ai/api-reference/errors/conflict): Conflicto con datos existentes. La operación choca con algo que ya existe o con el estado actual del recurso.
+- [cursor_invalid](https://docs.cauze.ai/api-reference/errors/cursor_invalid): Cursor inválido. El cursor de paginación no es uno que hayamos emitido.
+- [cursor_expired](https://docs.cauze.ai/api-reference/errors/cursor_expired): Cursor vencido. El cursor es más antiguo que el período que guardamos de cambios, así que podría saltarse algunos.
+- [rate_limited](https://docs.cauze.ai/api-reference/errors/rate_limited): Demasiadas solicitudes. Superaste el límite de solicitudes de tu cuenta para ese período.
+- [emission_in_progress](https://docs.cauze.ai/api-reference/errors/emission_in_progress): Emisión en curso. Ya hay una emisión en curso con esa misma Idempotency-Key.
+- [payment_required](https://docs.cauze.ai/api-reference/errors/payment_required): Producción en pausa por el plan. Tu plan Developers no está al día, así que producción está en pausa. Sandbox sigue funcionando.
+- [card_required](https://docs.cauze.ai/api-reference/errors/card_required): Falta inscribir una tarjeta. Para activar la cuenta hay que inscribir una tarjeta.
+- [no_active_credentials](https://docs.cauze.ai/api-reference/errors/no_active_credentials): La empresa no tiene credenciales activas. La empresa no tiene una credencial del SII o un certificado digital vigente para esta operación.
+- [folios_temporarily_unavailable](https://docs.cauze.ai/api-reference/errors/folios_temporarily_unavailable): Folios no disponibles por un momento. La reserva de folios lista para emitir se vació por un momento. No significa que a la empresa se le acabaron los folios en el SII.
+- [sii_rejected](https://docs.cauze.ai/api-reference/errors/sii_rejected): El SII rechazó el documento. El SII revisó el documento y no lo aceptó. El motivo viene en el mensaje.
+- [sii_unauthorized](https://docs.cauze.ai/api-reference/errors/sii_unauthorized): La empresa no está autorizada en el SII. El SII no permite a la empresa, o al usuario, hacer esta operación.
+- [sii_session_expired](https://docs.cauze.ai/api-reference/errors/sii_session_expired): Sesión del SII vencida. La sesión con el SII se cerró y la estamos abriendo de nuevo.
+- [sii_unavailable](https://docs.cauze.ai/api-reference/errors/sii_unavailable): SII no disponible. El SII no está respondiendo o responde con errores.
+- [document_ids_empty](https://docs.cauze.ai/api-reference/errors/document_ids_empty): Falta la lista de documentos. document_ids es obligatorio y debe ser una lista con al menos un documento.
+- [document_not_cessionable](https://docs.cauze.ai/api-reference/errors/document_not_cessionable): El documento no se puede ceder. Solo se pueden ceder facturas electrónicas (33) y facturas exentas (34).
+- [assignee_data_incomplete](https://docs.cauze.ai/api-reference/errors/assignee_data_incomplete): Faltan datos del cesionario. Falta un dato obligatorio de quien recibe la cesión.
+- [assignee_rut_invalid](https://docs.cauze.ai/api-reference/errors/assignee_rut_invalid): RUT del cesionario inválido. El RUT del cesionario no es válido o no coincide con su dígito verificador.
+- [assignor_email_missing](https://docs.cauze.ai/api-reference/errors/assignor_email_missing): Falta el correo del cedente. La empresa que cede no tiene un correo configurado, y el SII lo exige.
+- [mixed_payers](https://docs.cauze.ai/api-reference/errors/mixed_payers): Documentos de distintos pagadores. Los documentos de un cobro deben ser todos del mismo pagador.
+- [cannot_mix_modes](https://docs.cauze.ai/api-reference/errors/cannot_mix_modes): Modos de cobro mezclados. Un cobro se crea a partir de documentos existentes o con una nota de cobro, no con ambos.
+- [document_not_owned](https://docs.cauze.ai/api-reference/errors/document_not_owned): El documento no es de quien cobra. Alguno de los documentos no fue emitido por la empresa que cobra.
+- [document_not_payable](https://docs.cauze.ai/api-reference/errors/document_not_payable): El documento no se puede cobrar. Ese tipo de documento, o su estado, no admite un cobro.
+- [document_already_paid](https://docs.cauze.ai/api-reference/errors/document_already_paid): El documento ya está pagado. Alguno de los documentos ya figura como pagado.
+- [sandbox_document_required](https://docs.cauze.ai/api-reference/errors/sandbox_document_required): Ambiente del documento incorrecto. El documento y la API key no son del mismo ambiente.
+- [banking_info_missing](https://docs.cauze.ai/api-reference/errors/banking_info_missing): Faltan los datos bancarios. La empresa que cobra no tiene una cuenta bancaria configurada para recibir el dinero.
+- [internal_error](https://docs.cauze.ai/api-reference/errors/internal_error): Error interno. Algo falló del lado de Cauze. No es un problema de tu solicitud.
+- [server_busy](https://docs.cauze.ai/api-reference/errors/server_busy): Servicio ocupado. Estamos atendiendo el máximo de consultas simultáneas. No es un límite de tu cuenta.
+- [service_unavailable](https://docs.cauze.ai/api-reference/errors/service_unavailable): Servicio no disponible. El servicio no está disponible por un momento.
+
+### API Bancaria
+
+- [API Bancaria — Introducción](https://docs.cauze.ai/api-reference/v2/banking/introduction): Lee las conexiones bancarias de tus empresas: qué bancos existen, cómo se conectan con Cauze Connect y qué significa cada estado — API v2
+- [Primera lectura de un banco](https://docs.cauze.ai/api-reference/v2/banking/guides/first-sync): Conecta un banco con Cauze Connect, lista las cuentas y trae los movimientos del mes
+- [Sincronizar con cursor](https://docs.cauze.ai/api-reference/v2/banking/guides/sync): Por qué un cursor y no rangos de fechas, cómo persistirlo, qué hacer ante cursor_expired y cómo tratar pending y posted
+- [Sandbox bancario](https://docs.cauze.ai/api-reference/v2/banking/guides/sandbox): Prueba la API bancaria con una key sandbox contra los mismos endpoints: un set de datos sintético en tus propias empresas, que cambia todos los días
+- [Tarjetas de crédito](https://docs.cauze.ai/api-reference/v2/banking/guides/credit-cards): Una tarjeta es una cuenta con type credit: qué significa cada saldo, de dónde sale el dato y cómo leer sus cargos y estados de cuenta
+- [Listar instituciones](https://docs.cauze.ai/api-reference/v2/institutions/list)
+- [Listar cuentas bancarias](https://docs.cauze.ai/api-reference/v2/bank-accounts/list)
+- [Obtener una cuenta bancaria](https://docs.cauze.ai/api-reference/v2/bank-accounts/get)
+- [Listar movimientos de una empresa](https://docs.cauze.ai/api-reference/v2/movements/company-list)
+- [Listar movimientos de una cuenta](https://docs.cauze.ai/api-reference/v2/movements/list)
+- [Obtener un movimiento](https://docs.cauze.ai/api-reference/v2/movements/get)
+- [Sincronizar movimientos (cursor)](https://docs.cauze.ai/api-reference/v2/movements/sync)
+- [Listar estados de cuenta](https://docs.cauze.ai/api-reference/v2/statements/list)
+- [Obtener un estado de cuenta](https://docs.cauze.ai/api-reference/v2/statements/get)
+- [api-reference/v2/banking/webhooks](https://docs.cauze.ai/api-reference/v2/banking/webhooks)
+- [Listar eventos](https://docs.cauze.ai/api-reference/v2/events/list)
+- [Obtener un evento](https://docs.cauze.ai/api-reference/v2/events/get)
+
+### API Cesiones
+
+- [API de cesión de facturas (factoring): introducción](https://docs.cauze.ai/api-reference/v2/cessions/introduction): Cede facturas electrónicas a un factoring con la API v2 de Cauze: generación de AEC, envío al SII, certificados y seguimiento por lote.
+- [Listar cesiones de facturas (API v2)](https://docs.cauze.ai/api-reference/v2/cessions/list): Lista las cesiones de facturas electrónicas (AEC) de una empresa en Chile con la API v2 de Cauze.
+- [Obtener cesión y certificado (API v2)](https://docs.cauze.ai/api-reference/v2/cessions/get): Detalle de una cesión de factura electrónica y su certificado de cesión del SII.
+- [Ceder facturas en lote al SII (API v2)](https://docs.cauze.ai/api-reference/v2/cessions/batch): Genera y envía al SII las cesiones (AEC) de varias facturas electrónicas a un mismo cesionario en una sola llamada.
+- [Estado de un lote de cesión (API v2)](https://docs.cauze.ai/api-reference/v2/cessions/batch-status): Consulta el resultado de un lote de cesiones de facturas: completado, parcial o fallido, con el error del SII por documento.
+
+### API Recaudación
+
+- [API de Recaudación: link de pago con emisión de DTE](https://docs.cauze.ai/api-reference/v2/payment-requests/introduction): Cobra con link de pago (Transbank) desde tu plataforma: Cauze procesa el pago, deposita al destinatario y emite la boleta o factura electrónica al SII automáticamente.
+- [Consultar cuenta bancaria de depósito (API Recaudación)](https://docs.cauze.ai/api-reference/v2/payment-requests/banking-info-get): Consulta la cuenta bancaria donde Cauze deposita lo recaudado para una empresa.
+- [Registrar cuenta bancaria de depósito (API Recaudación)](https://docs.cauze.ai/api-reference/v2/payment-requests/banking-info-create): Registra la cuenta bancaria chilena donde Cauze deposita los pagos recaudados con link de pago.
+- [Actualizar cuenta bancaria de depósito (API Recaudación)](https://docs.cauze.ai/api-reference/v2/payment-requests/banking-info-update): Actualiza la cuenta bancaria donde Cauze deposita lo recaudado.
+- [Listar tarjetas inscritas (API Recaudación)](https://docs.cauze.ai/api-reference/v2/payment-requests/payment-methods-list): Lista las tarjetas inscritas por un pagador en la API de Recaudación de Cauze.
+- [Listar liquidaciones de recaudación](https://docs.cauze.ai/api-reference/v2/payment-requests/settlements-list): Lista las liquidaciones y depósitos de lo recaudado con link de pago en Cauze.
+- [Consultar una liquidación de recaudación](https://docs.cauze.ai/api-reference/v2/payment-requests/settlements-get): Detalle de una liquidación: cobros incluidos, comisión y monto depositado.
+- [Crear un link de pago (API Recaudación)](https://docs.cauze.ai/api-reference/v2/payment-requests/create): Crea una sesión de cobro con payment_url (Transbank) que emite la boleta o factura electrónica al pagar, o cobra documentos ya emitidos.
+- [Consultar estado de un cobro (API Recaudación)](https://docs.cauze.ai/api-reference/v2/payment-requests/get): Estado de una sesión de cobro con link de pago: pendiente, pagada, expirada y documento emitido.
+- [Listar cobros (API Recaudación)](https://docs.cauze.ai/api-reference/v2/payment-requests/list): Lista las sesiones de cobro con link de pago creadas en Cauze.
+- [Emitir el DTE de un cobro manualmente (API Recaudación)](https://docs.cauze.ai/api-reference/v2/payment-requests/issue): Emite la boleta o factura electrónica de un cobro pagado cuando creaste la sesión con auto_issue en false.
+- [Webhooks de Recaudación (link de pago)](https://docs.cauze.ai/api-reference/v2/payment-requests/webhooks): Eventos de la API de Recaudación de Cauze (pagado, documento emitido, expirado), payload y verificación de la firma HMAC-SHA256.
+- [Referencia de la API de Recaudación](https://docs.cauze.ai/api-reference/v2/payment-requests/reference): Tipos de DTE, métodos de pago y códigos de error de la API de Recaudación de Cauze.
+
+### API Consultas
+
+- [API de consultas al SII: libros, sincronización y folios](https://docs.cauze.ai/api-reference/v2/consultas/introduction): Consulta por API los libros de compra y venta del SII, el estado de sincronización y los folios (CAF) de las empresas conectadas a Cauze.
+- [Resumen del libro de compras y ventas del SII (API v2)](https://docs.cauze.ai/api-reference/v2/book-summaries/list): Obtén el resumen mensual del Registro de Compras y Ventas (RCV) del SII de una empresa chilena por API.
+- [Detalle del libro de compras y ventas del SII (API v2)](https://docs.cauze.ai/api-reference/v2/book-documents/list): Lista los documentos del Registro de Compras y Ventas (RCV) del SII de una empresa, documento por documento.
+- [Estado de sincronización con el SII (API v2)](https://docs.cauze.ai/api-reference/v2/sync/status): Cuándo se sincronizaron por última vez los datos del SII de una empresa en Cauze.
+- [Listar solicitudes de sincronización con el SII (API v2)](https://docs.cauze.ai/api-reference/v2/sync/request-list): Lista las solicitudes recientes de sincronización a demanda de datos del SII.
+- [Sincronizar datos del SII a demanda (API v2)](https://docs.cauze.ai/api-reference/v2/sync/request-create): Pide a Cauze una sincronización inmediata de los libros y documentos del SII de una empresa.
+- [Detalle de una solicitud de sincronización con el SII (API v2)](https://docs.cauze.ai/api-reference/v2/sync/request-get): Estado y resultado de una sincronización a demanda de datos del SII.
+- [Folios disponibles y timbrajes (API v2)](https://docs.cauze.ai/api-reference/v2/folios/availability): Consulta los folios (CAF) disponibles y el historial de timbrajes del SII de una empresa.
+- [Listar pedidos de timbraje de folios (API v2)](https://docs.cauze.ai/api-reference/v2/folios/request-list): Lista los pedidos de timbraje de folios (CAF) al SII.
+- [Solicitar timbraje de folios al SII (API v2)](https://docs.cauze.ai/api-reference/v2/folios/request-create): Pide al SII nuevos folios (CAF) para emitir documentos tributarios electrónicos con tu propio facturador.
+- [Consultar un pedido de folios y retirar el CAF (API v2)](https://docs.cauze.ai/api-reference/v2/folios/request-get): Estado de un pedido de timbraje y descarga del CAF entregado por el SII.
+- [Listar consultas de folios al SII (API v2)](https://docs.cauze.ai/api-reference/v2/folios/query-list): Lista las lecturas de folios solicitadas al SII.
+- [Pedir una lectura de folios al SII (API v2)](https://docs.cauze.ai/api-reference/v2/folios/query-create): Solicita al SII una lectura de los folios timbrados de una empresa.
+- [Resultado de una consulta de folios al SII (API v2)](https://docs.cauze.ai/api-reference/v2/folios/query-get): Resultado de una lectura de folios del SII.
+- [Activar el facturador de mercado (API v2)](https://docs.cauze.ai/api-reference/v2/market-invoicer/enrollment-create): Pasa una empresa del facturador gratuito del SII al facturador de mercado de Cauze. Cauze rinde la certificación ante el SII.
+- [Listar enrolamientos al facturador de mercado (API v2)](https://docs.cauze.ai/api-reference/v2/market-invoicer/enrollment-list): Empresas enroladas al facturador de mercado y su estado.
+- [Consultar el estado de la activación (API v2)](https://docs.cauze.ai/api-reference/v2/market-invoicer/enrollment-get): Estado del enrolamiento al facturador de mercado y avance de cada etapa de la certificación ante el SII.
+
+### Bases de Datos Gratuitas
+
+- [Base de datos gratuita de empresas del SII (API)](https://docs.cauze.ai/api-reference/v2/free-databases/introduction): Datos públicos de empresas chilenas del SII (tramo de ventas, trabajadores, rubro, comuna) consultables gratis por API con cualquier key de Cauze.
+- [Buscar empresas chilenas en la nómina del SII (API gratuita)](https://docs.cauze.ai/api-reference/v2/free-databases/companies-search): Busca empresas de Chile por tamaño, comuna, rubro, facturación en pesos o crecimiento en la nómina pública del SII, gratis por API.
+- [Trayectoria de una empresa en la nómina del SII (API gratuita)](https://docs.cauze.ai/api-reference/v2/free-databases/company-history): Todos los años de una empresa chilena en la nómina del SII: tramo de ventas, trabajadores y cambios.
+- [Tamaño de un mercado en Chile según el SII (API gratuita)](https://docs.cauze.ai/api-reference/v2/free-databases/companies-summary): Cuántas empresas y trabajadores hay en cada rubro, comuna o tramo según la nómina del SII.
+- [Filtros de la nómina de empresas del SII (API gratuita)](https://docs.cauze.ai/api-reference/v2/free-databases/companies-metadata): Años, tramos, regiones y rubros disponibles para filtrar la nómina de empresas del SII.
+
+### API Boleta de Honorarios
+
+- [API de boletas de honorarios: introducción](https://docs.cauze.ai/api-reference/v2/honorary/introduction): Gestiona por API los usuarios autorizados para emitir boletas de honorarios electrónicas (DTE 80 y 90) en el SII con Cauze.
+- [Emitir boletas de honorarios electrónicas (DTE 80) por API](https://docs.cauze.ai/api-reference/v2/honorary/emission): Cómo emitir boletas de honorarios electrónicas (DTE 80) con la API de Cauze: el mismo endpoint de emisión de documentos con el código 80, la retención del año (15,25% en 2026), quién la entera y el retenido y el líquido en la respuesta.
+- [Anular boletas de honorarios electrónicas (DTE 80) por API](https://docs.cauze.ai/api-reference/v2/honorary/annulment): Cómo anular en el SII una boleta de honorarios electrónica (DTE 80) ya emitida con la API de Cauze, y cómo comprobar que quedó anulada.
+- [Listar usuarios autorizados de boletas de honorarios (API v2)](https://docs.cauze.ai/api-reference/v2/honorary/authorized-users): Lista los usuarios autorizados del SII para emitir boletas de honorarios electrónicas.
+- [Enrolar usuario autorizado de boletas de honorarios (API v2)](https://docs.cauze.ai/api-reference/v2/honorary/enroll): Enrola un usuario autorizado del SII para emitir boletas de honorarios con Cauze.
+- [Usuarios autorizados de honorarios de una empresa (API v2)](https://docs.cauze.ai/api-reference/v2/honorary/entity-authorized-users): Lista los usuarios autorizados del SII de una empresa para emitir boletas de honorarios.
+- [Sincronizar usuarios autorizados de honorarios con el SII (API v2)](https://docs.cauze.ai/api-reference/v2/honorary/authorized-users-sync): Refresca contra el SII los usuarios autorizados para emitir boletas de honorarios de una empresa.
+- [Enrolar usuario autorizado de una empresa (API v2)](https://docs.cauze.ai/api-reference/v2/honorary/entity-enroll): Enrola un usuario autorizado del SII de una empresa para emitir boletas de honorarios.

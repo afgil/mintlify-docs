@@ -1,0 +1,49 @@
+---
+title: "Listar Usuarios Autorizados"
+openapi: "GET /honorary/authorized-users/"
+canonical: 'https://docs.cauze.ai/api-reference/v2/honorary/authorized-users'
+---
+
+<Warning>
+Estás viendo la **API v1 (legacy)**. Para integraciones nuevas usa la [versión v2 de esta página](/api-reference/v2/honorary/authorized-users).
+</Warning>
+
+## Qué hace
+
+Obtiene la lista de usuarios autorizados para emitir boletas de honorarios para una entidad emisora específica, **leída desde un caché local** — nunca consulta el SII en el momento del request. Esta lista incluye todos los usuarios que tenían permisos para autorizar boletas en la empresa según la última sincronización.
+
+Para refrescar el caché contra el SII, usa [Sincronizar Usuarios Autorizados](/api-reference/honorary/authorized-users-sync). Si la entidad nunca fue sincronizada, este endpoint devuelve una lista vacía.
+
+## Endpoints disponibles
+
+Este endpoint está disponible en dos formatos:
+
+- **`GET /v1/honorary/authorized-users/?master_entity_id={id}`** (recomendado): El `master_entity_id` se proporciona como query parameter
+- **`GET /v1/honorary/master-entities/{master_entity_id}/authorized-users/`**: El `master_entity_id` se proporciona en la ruta (mantiene compatibilidad)
+
+## Ejemplos de uso
+
+- Mostrar en la interfaz de administración qué usuarios pueden ser enrolados para una entidad específica
+- Verificar qué usuarios ya están autorizados por el SII para emitir boletas
+- Actualizar el estado de enrolamiento de cada usuario en el sistema
+
+## Reglas de negocio
+
+### Lectura siempre desde caché
+La lista nunca se scrapea del SII en el momento del `GET` — esto garantiza que el endpoint responda rápido y no falle por una caída o lentitud transitoria del SII. El caché se actualiza únicamente vía [Sincronizar Usuarios Autorizados](/api-reference/honorary/authorized-users-sync).
+
+### Un sync fallido no borra el caché
+Si la última sincronización terminó en error, el `GET` sigue devolviendo la última lista exitosa conocida — nunca queda vacío por una falla transitoria del SII. El campo `last_sync_status` permite distinguir "nunca sincronizado" de "sincronizado con error" de "sincronizado con éxito".
+
+### Estado de enrolamiento
+Cada usuario en la lista incluye un campo que indica si ya fue enrolado en el sistema. Esto permite al frontend mostrar visualmente qué usuarios están disponibles para enrolar y cuáles ya están activos.
+
+### Validación de credenciales (solo al sincronizar)
+La credencial SII válida asociada a la entidad emisora solo se necesita al sincronizar (ver [Sincronizar Usuarios Autorizados](/api-reference/honorary/authorized-users-sync)), no al hacer este `GET`.
+
+## Consideraciones importantes
+
+- La lista se lee de un caché local; nunca dispara un scrape al SII
+- Incluye `last_sync_status`, `last_sync_error` y `last_synced_at` para saber el estado y frescura del caché
+- El campo `enrolled` indica si el usuario ya fue enrolado en el sistema
+- Los nombres se obtienen tal como aparecían en el SII durante la última sincronización exitosa

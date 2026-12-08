@@ -1,0 +1,533 @@
+Crea hasta 500 documentos tributarios electrónicos en una sola llamada. La respuesta con el PDF y los detalles completos se entrega a través del [webhook configurado](/user-guide/getting-started#paso-4%3A-configura-las-notificaciones-webhooks/).
+
+## Headers
+
+### Idempotency-Key (Opcional)
+- **Tipo:** String
+- **Descripción:** Header opcional que previene la creación de lotes duplicados
+- **Restricciones:** Máximo 256 caracteres, expira después de 24 horas
+- **Ejemplo:** `"batch_2024_01_15_001"`
+
+### X-Use-Defaults (Opcional)
+
+> **⚠️ IMPORTANTE: Se recomienda encarecidamente usar el header `X-Use-Defaults: true` en todas tus solicitudes de emisión masiva de documentos.** Este header simplifica significativamente la creación de documentos al hacer opcionales muchos campos y completar automáticamente los datos faltantes según tu configuración en Cauze.
+
+- **Tipo:** String
+- **Valores permitidos:** `"true"`, `"false"`
+- **Por defecto:** `"false"`
+- **Descripción:** Si se establece como `"true"`, el sistema usará valores por defecto para campos no proporcionados, reduciendo la complejidad y cantidad de datos que necesitas enviar
+
+#### Campos que se vuelven opcionales o se completan automáticamente
+
+**A nivel del documento:**
+- `date_issued`: Si no se proporciona, se usa la fecha actual (en zona horaria de Chile)
+- `folio`: Si no se proporciona, se genera automáticamente por el sistema
+- `dte_type.code`: Si no se proporciona, se usa `"33"` (Factura Electrónica) por defecto
+- `header.payment_method`: Si no se proporciona, se establece como `"2"` (crédito)
+
+**En `document_issuer` (solo con RUT):**
+Con `X-Use-Defaults: true`, solo necesitas proporcionar el `rut` del emisor. El sistema completa automáticamente todos los demás campos desde tu configuración:
+- `business_name`: Razón social del emisor
+- `business_activity`: Giro o actividad económica
+- `address`: Dirección del emisor
+- `district`: Comuna
+- `city`: Ciudad
+- `email`: Email de contacto
+- `phone_number`: Teléfono
+- `activity_code`: Código de actividad económica
+
+**En `document_receiver` (solo con RUT):**
+Con `X-Use-Defaults: true`, solo necesitas proporcionar el `rut` del receptor. El sistema completa automáticamente todos los demás campos desde la configuración del cliente o datos disponibles:
+- `business_name`: Razón social del receptor ✅ **Opcional**
+- `contact`: Contacto del receptor ✅ **Opcional**
+- `business_activity`: Giro o actividad económica ✅ **Opcional** (no se valida si está vacío)
+- `address`: Dirección del receptor ✅ **Opcional** (no se valida si está vacío)
+- `district`: Comuna ✅ **Opcional** (no se valida si está vacío)
+- `city`: Ciudad ✅ **Opcional** (no se valida si está vacío)
+
+## Request Body
+
+### documents (Obligatorio)
+- **Tipo:** Array
+- **Descripción:** Lista de documentos a crear en el lote
+- **Restricciones:** Máximo 500 documentos por lote
+
+### Estructura de cada documento
+
+#### Campos base (aplican a todos los tipos de documentos)
+
+**dte_type (Obligatorio)**
+- **Tipo:** Object
+- **Campos:**
+  - `code` (String): Código del tipo de documento
+
+**date_issued (Condicional)**
+- **Tipo:** String (formato YYYY-MM-DD)
+- **Descripción:** Fecha de emisión del documento
+- **Obligatorio:** Sí, excepto si se usa `X-Use-Defaults: true` (usa fecha actual)
+
+**folio (Opcional)**
+- **Tipo:** Integer
+- **Descripción:** Número de folio del documento
+- **Comportamiento:** Si no se proporciona, se genera automáticamente
+
+
+## Tipos de Documentos Soportados
+
+<details>
+<summary><strong>Factura Electrónica (DTE 33)</strong> - Documento tributario más común para ventas</summary>
+
+**document_issuer (Obligatorio)**
+- **Tipo:** Object
+- **Campos obligatorios:**
+  - `rut` (String): RUT del emisor
+  - `business_name` (String): Razón social - Opcional con `X-Use-Defaults: true`
+  - `business_activity` (String): Giro o actividad económica - Opcional con `X-Use-Defaults: true`
+  - `address` (String): Dirección - Opcional con `X-Use-Defaults: true`
+  - `district` (String): Comuna - Opcional con `X-Use-Defaults: true`
+  - `city` (String): Ciudad - Opcional con `X-Use-Defaults: true`
+  - `email` (String): Email de contacto - Opcional con `X-Use-Defaults: true`
+  - `phone_number` (String): Teléfono - Opcional con `X-Use-Defaults: true`
+  - `activity_code` (Integer): Código de actividad económica - Opcional con `X-Use-Defaults: true`
+
+**document_receiver (Obligatorio)**
+- **Tipo:** Object
+- **Campos obligatorios:**
+  - `rut` (String): RUT del receptor
+  - `business_name` (String): Razón social - Opcional con `X-Use-Defaults: true`
+  - `business_activity` (String): Giro o actividad económica - Opcional con `X-Use-Defaults: true`
+  - `address` (String): Dirección - Opcional con `X-Use-Defaults: true`
+  - `district` (String): Comuna - Opcional con `X-Use-Defaults: true`
+  - `city` (String): Ciudad - Opcional con `X-Use-Defaults: true`
+
+**details (Obligatorio)**
+- **Tipo:** Array
+- **Descripción:** Lista de productos/servicios del documento
+- **Campos de cada elemento:**
+  - `item_name` (String): Nombre del producto/servicio
+  - `quantity` (Number): Cantidad (debe ser mayor a 0)
+  - `unit_price` (Number): Precio unitario sin IVA
+  - `gross_unit_price` (Number): **No aplica a este tipo de documento.** Solo válido para boletas electrónicas (DTE 39 y 41); en Factura Electrónica se debe enviar el neto en `unit_price`.
+
+</details>
+
+<details>
+<summary><strong>Factura Exenta (DTE 34)</strong> - Para ventas exentas de IVA</summary>
+
+Igual a la Factura Electrónica (DTE 33), pero el documento no incluye IVA en los cálculos.
+
+**document_issuer y document_receiver (Obligatorio):** Mismos campos que Factura Electrónica.
+
+**details (Obligatorio):** Mismos campos que Factura Electrónica (solo `unit_price`; `gross_unit_price` no aplica a este tipo de documento).
+
+**Casos de uso:**
+- Ventas a clientes exentos de IVA
+- Exportaciones (aunque se recomienda usar DTE específico de exportación)
+- Servicios específicos exentos por ley
+
+</details>
+
+<details>
+<summary><strong>Boleta Electrónica (DTE 39)</strong> - Venta a consumidor final, IVA incluido en el precio</summary>
+
+**document_issuer (Obligatorio)**
+- **Tipo:** Object
+- Mismos campos que Factura Electrónica
+
+**document_receiver (Opcional)**
+- **Tipo:** Object
+- **Descripción:** Al ser venta a consumidor final, los datos del receptor no son obligatorios. Con boletas (39/41) la dirección del receptor se blanquea automáticamente.
+
+**details (Obligatorio)**
+- **Tipo:** Array
+- **Descripción:** Lista de productos/servicios del documento. Acepta **neto o bruto por línea**, pero no ambos en el mismo documento.
+- **Campos de cada elemento:**
+  - `item_name` (String): Nombre del producto/servicio
+  - `quantity` (Number): Cantidad (puede ser negativa solo en boletas, ej. para aplicar descuentos, siempre que el total del documento sea positivo)
+  - `unit_price` (Number): Precio unitario **neto**, sin IVA
+  - `gross_unit_price` (Number): Precio unitario **bruto, con IVA incluido**. Alternativa a `unit_price` — **exclusiva de boletas (DTE 39 y 41)**.
+    - Si se usa en una línea, el `item_total` de esa línea queda en bruto y el neto/IVA del documento completo se derivan hacia atrás a partir del bruto.
+    - **No se puede mezclar** `unit_price` (neto) y `gross_unit_price` (bruto) entre líneas del mismo documento: todas las líneas deben usar el mismo modo.
+    - Si se usa `gross_unit_price` en cualquier tipo de documento que no sea 39 o 41, la API responde `422`.
+
+**Ejemplo: boleta en bruto**
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": { "code": "39" },
+      "document_issuer": { "rut": "76.123.456-0" },
+      "document_receiver": { "rut": "1-9" },
+      "details": [
+        {
+          "item_name": "Producto A",
+          "quantity": 1,
+          "gross_unit_price": 11900
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Boleta Exenta Electrónica (DTE 41)</strong> - Venta a consumidor final exenta de IVA</summary>
+
+Igual a la Boleta Electrónica (DTE 39), pero el documento no incluye IVA en los cálculos.
+
+**document_issuer y document_receiver:** Mismos campos que Boleta Electrónica.
+
+**details (Obligatorio):** Mismos campos que Boleta Electrónica, incluyendo `gross_unit_price` (bruto). Al no llevar IVA, en la práctica `unit_price` y `gross_unit_price` producen el mismo resultado, pero la restricción de no mezclar ambos modos en el mismo documento se mantiene.
+
+</details>
+
+<details>
+<summary><strong>Factura de Compra (DTE 46)</strong> - La emite el comprador en lugar del proveedor</summary>
+
+**document_issuer (Obligatorio)**
+- **Tipo:** Object
+- **Descripción:** La empresa compradora, que emite la factura. Mismos campos que Factura Electrónica.
+
+**document_receiver (Obligatorio)**
+- **Tipo:** Object
+- **Descripción:** El proveedor (vendedor). Mismos campos que Factura Electrónica.
+
+**details (Obligatorio)**
+- **Tipo:** Array
+- **Campos de cada elemento:** Mismos campos que Factura Electrónica (`item_name`, `quantity`, `unit_price` neto)
+  - `gross_unit_price` (Number): **No aplica a este tipo de documento.** Solo válido para boletas electrónicas (DTE 39 y 41).
+
+**header (Opcional)**
+- **Tipo:** Object
+- **Campos:**
+  - `purchase_transaction_type` (String o Integer): Tipo de transacción de compra (`TpoTranCompra` del DTE). `1` compras del giro, `2` supermercados y similares, `3` adquisición o construcción de bienes inmuebles, `4` activo fijo, `5` compra con IVA de uso común o no recuperable
+  - `payment_method` (String): Forma de pago. `"1"` contado, `"2"` crédito, `"3"` sin costo
+  - `due_date` (String): Fecha de vencimiento, formato `YYYY-MM-DD`
+  - `vat_withheld` (Boolean): Por defecto `false`. Con `true` el IVA (19% del neto) se calcula y queda retenido por el comprador; con `false` el IVA es `0`. En ambos casos `total_amount` es igual al neto. Una nota de crédito o débito que referencia una factura de compra del mismo emisor hereda su `vat_withheld`. Ver [Retención de IVA](#retencion-de-iva-dte-46).
+
+</details>
+
+<details>
+<summary><strong>Liquidación-Factura (DTE 43)</strong> - El mandatario liquida al mandante las ventas que hizo por su cuenta y le descuenta su comisión</summary>
+
+**Quién la emite:** el mandatario o comisionista (consignatario, corredor, plataforma que vende por cuenta de terceros). El **receptor** (`document_receiver`) es el **mandante**, dueño de lo que se vendió.
+
+**document_issuer y document_receiver:** iguales a la Factura Electrónica (DTE 33).
+
+**details (Obligatorio):** cada línea es **un documento que se liquida**, no un producto.
+- `item_name` (String): Identifica el documento, por ejemplo `"Factura 1001"`.
+- `settled_document_type` (String): **Tipo del documento que se liquida** (`TpoDocLiq` en el DTE). Valores: `"30"` factura manual, `"32"` factura exenta manual, `"33"` factura electrónica, `"34"` factura exenta electrónica, `"35"` boleta manual, `"38"` boleta exenta manual, `"39"` boleta electrónica, `"40"` liquidación-factura manual, `"41"` boleta exenta electrónica, `"43"` liquidación-factura electrónica, `"45"` factura de compra manual, `"46"` factura de compra electrónica, `"55"` nota de débito manual, `"56"` nota de débito electrónica, `"60"` nota de crédito manual, `"61"` nota de crédito electrónica, `"99"` anticipo. Si no lo envías, se deduce del `item_name`.
+- `quantity` (Number): Siempre `1`.
+- `unit_price` (Number): Monto del documento liquidado: el **neto**, o el **exento** si la línea lleva `is_exempt: true`. La reversa de una liquidación anterior (`settled_document_type` `"43"`) va **negativa**; el total del documento debe quedar positivo.
+- `is_exempt` (Boolean): Opcional. `true` cuando el monto liquidado es exento (no suma IVA).
+
+**commissions (Opcional):** comisiones y otros cargos que retiene el mandatario (bloque `Comisiones` del DTE). Hasta 20.
+- `type` (String): `"commission"` (comisión) u `"other"` (otro cargo). Por defecto `"commission"`.
+- `description` (String): Glosa, hasta 60 caracteres.
+- `net_amount` (Integer): Monto neto afecto. Lleva IVA 19%.
+- `exempt_amount` (Integer): Monto exento.
+
+**Totales:** `net_amount`, `exempt_amount` e `iva_amount` se calculan desde las líneas (IVA 19% sobre el neto) y `total_amount` es su suma. `commission_amount` es el total de las comisiones con su IVA. Lo que se le paga al mandante es `total_amount - commission_amount`, el `MntTotal` del DTE.
+
+**Facturador:** se emite con el facturador de mercado de Cauze. Si la empresa emite por el facturador gratuito del SII, la API responde `422`. En sandbox se puede probar con cualquier empresa, incluida tu Empresa Demo.
+
+</details>
+
+<details>
+<summary><strong>Guía de Despacho (DTE 52)</strong> - Para amparar el traslado de mercaderías</summary>
+
+**document_issuer y document_receiver (Obligatorio):** Mismos campos que Factura Electrónica. En un traslado para exportación el receptor es quien recibe la carga en Chile (por ejemplo, la agencia de aduanas), no el importador extranjero.
+
+<Note>
+**Resolución Exenta SII N°154 (vigente desde el 1 de noviembre de 2026):** en la guía pasan a ser obligatorios el tipo de traslado, la patente, el RUT del transportista, el chofer (o una declaración de transporte no informado), el destino con comuna, la fecha y hora de salida y la unidad de medida de cada línea. Hasta esa fecha la API acepta la guía y devuelve un aviso por cada dato faltante en `warnings` (códigos `res154_*`); desde esa fecha responde `422`. La fecha y hora de salida (`departure_date`, `departure_time`) no se rechazan: si no vienen, se completan con la fecha de emisión y la hora de Chile. Ver [Resolución 154](#resolucion-154-dte-52).
+</Note>
+
+**transport_data (Opcional hasta el 1 de noviembre de 2026)**
+- **Tipo:** Object
+- **Descripción:** Tipo de traslado, tipo de despacho, transportista, chofer, salida y llegada, destino y datos de Aduana de la guía. Ver la tabla completa en [Guía de Despacho (DTE 52)](#guia-de-despacho-dte-52-transport-data).
+- **Campos principales:**
+  - `transport_type` (String): Tipo de traslado (`IndTraslado`), `"1"` a `"9"`. Por defecto `"1"` (operación constituye venta)
+  - `dispatch_type` (String): Tipo de despacho (`TipoDespacho`), `"1"` a `"3"`. Si no se envía, se emite `3`. No se permite con `transport_type` `"5"`
+  - `transport_rut`, `transport_plate`, `driver_rut`, `driver_name` (String): Transportista, patente y chofer. **Obligatorios desde el 1 de noviembre de 2026**, salvo que se declare `transport_unknown_reason`
+  - `trailer_plate` (String): Patente del carro o remolque, cuando el vehículo lleva uno
+  - `departure_date` (`YYYY-MM-DD`), `departure_time` (`HH:MM`): Fecha y hora de inicio del traslado. **Obligatorias desde el 1 de noviembre de 2026**
+  - `arrival_date` (`YYYY-MM-DD`): Fecha estimada de llegada; no puede ser anterior a la salida
+  - `transfer_reason` (String, 200): Motivo del traslado. En un traslado que no es venta permite omitir el precio unitario de las líneas
+  - `transport_unknown_reason` (String, 100): Declaración expresa de que no se conocen patente, transportista o chofer, y por qué
+  - `destination_address`, `destination_district`, `destination_city` (String): Destino, cuando es distinto de la dirección del receptor. **Desde el 1 de noviembre de 2026** la guía necesita dirección y comuna de destino: las propias o, en su defecto, las del receptor
+  - `transfer_issuer_code` (String): Quién realiza el traslado de exportación (`CdgTraslado`), `"1"` a `"4"`, **sólo con `transport_type` `"8"` o `"9"`**. Con `"4"` van también `authorization_resolution_number` y `authorization_resolution_date`
+  - `departure_port_code`, `arrival_port_code`, `gross_weight`, `gross_weight_unit_code`, `total_packages`, `package_type_code`: Datos de Aduana, **sólo con `transport_type` `"8"` o `"9"`**
+  - `destination_commune_role`, `destination_block_role`, `destination_property_role`, `work_execution_notice`, `destination_latitude`, `destination_longitude`: Destino de la madera, **sólo con `timber_enabled` y facturador de mercado**. El rol predial de destino es obligatorio desde el 1 de noviembre de 2026
+
+**details (Obligatorio)**
+- **Tipo:** Array
+- **Campos de cada elemento:** Mismos campos que Factura Electrónica (`item_name`, `quantity`, `unit_price`), más:
+  - `unit` (String): Unidad de medida de la línea (`UN`, `KG`, `M3`, ...). **Obligatoria en la guía desde el 1 de noviembre de 2026** (`UnmdItem` pasa a obligatorio en el Formato DTE 2026-02)
+  - `is_exempt` (Boolean): **Opcional, por defecto `false`.** Marca la línea como no afecta o exenta de IVA (`IndExe = 1`): su monto va a `exempt_amount` y no genera IVA. Con el facturador gratuito del SII la API responde `422`.
+  - `gross_unit_price` (Number): **No aplica a este tipo de documento.** Solo válido para boletas electrónicas (DTE 39 y 41).
+
+**references (Opcional)**
+- Mismos campos que Nota de Crédito. En un traslado para exportación se puede referenciar el DUS con `dte_type_code` `"807"`.
+
+<Warning>
+**Facturador gratuito del SII (MiPyme):** su formulario no admite los datos de Aduana, el destino de la madera ni `details[].is_exempt`. Tampoco tiene campos para `dispatch_type`, `destination_*`, salida, llegada, patente del carro ni motivos: esos datos se aceptan igual y se imprimen como texto en la primera línea del detalle, como permite la Resolución 154 mientras el formulario no los tenga. Si el emisor usa el facturador gratuito y envías alguno, la API responde `422` con el mensaje *"no disponible para emisores del facturador gratuito del SII"*. Además, **una guía con precios siempre lleva IVA 19%** en el facturador gratuito; para un traslado de exportación con valor sin IVA se necesita el facturador de mercado.
+</Warning>
+
+</details>
+
+<details>
+<summary><strong>Factura de Exportación (DTE 110)</strong> - Para ventas al extranjero</summary>
+
+**document_issuer (Obligatorio)**
+- **Tipo:** Object
+- **Campos obligatorios:**
+  - `rut` (String): RUT del exportador
+  - `business_name` (String): Razón social - Opcional con `X-Use-Defaults: true`
+  - `business_activity` (String): Giro - Opcional con `X-Use-Defaults: true`
+  - `address` (String): Dirección - Opcional con `X-Use-Defaults: true`
+  - `district` (String): Comuna - Opcional con `X-Use-Defaults: true`
+  - `city` (String): Ciudad - Opcional con `X-Use-Defaults: true`
+  - `email` (String): Email de contacto - Opcional con `X-Use-Defaults: true`
+  - `phone_number` (String): Teléfono - Opcional con `X-Use-Defaults: true`
+  - `activity_code` (Integer): Código de actividad económica - Opcional con `X-Use-Defaults: true`
+
+**document_receiver (Obligatorio)**
+- **Tipo:** Object
+- **Descripción:** Datos del importador extranjero
+- **Campos obligatorios:**
+  - `rut` (String): RUT extranjero (puede ser un identificador especial)
+  - `business_name` (String): Nombre del importador
+  - `business_activity` (String): Descripción de la actividad
+  - `address` (String): Dirección en el extranjero
+  - `city` (String): Ciudad del extranjero
+
+**export_data (Obligatorio)**
+- **Tipo:** Object
+- **Descripción:** Información detallada de la exportación requerida por aduanas y SII
+- **Campos obligatorios:**
+
+  - `destination_country_code` (String): **País de destino final**
+    - **No es código ISO 3166-1.** Es el código de país del SII (tabla de Aduana), enviado como *string* (ej: `"225"` = U.S.A., `"220"` = Brasil, `"224"` = Argentina, `"216"` = México). Ver [Países de exportación](/user-guide/export-countries) para la tabla completa.
+    - Es el destino final de la mercadería (`CodPaisDestin`). Si no se envían `receiver_country_code` ni `receiver_nationality_code`, también se usa como país y nacionalidad del receptor
+
+  - `currency_code` (String): **Moneda de la operación**
+    - Código de moneda del SII, como *string* (ej: `"13"` = Dólar USA). No es ISO 4217.
+
+  - `sale_mode_code` (String): **Modalidad de venta** (código de Aduana del SII, no una cláusula Incoterm)
+    - **No es código FOB/CIF.** Ver [Modalidades de venta de exportación](/user-guide/export-sale-modes) para la tabla completa (`"1"` = A Firme, `"2"` = Bajo Condición, `"3"` = En Consignación Libre, `"4"` = En Consig. con Mínimo a Firme, `"9"` = Sin Pago).
+
+- **Campos opcionales:**
+
+  - `receiver_country_code` (String): **País del receptor** — el `CodPaisRecep` del DTE
+    - Dónde está el comprador, cuando no es el país de destino de la mercadería (por ejemplo, en una triangulación: el comprador está en Holanda y la carga va a Alemania).
+    - Mismo código de país del SII que `destination_country_code`. Si no se envía, se usa `destination_country_code`.
+
+  - `receiver_nationality_code` (String): **Nacionalidad del receptor** — el `Extranjero/Nacionalidad` del DTE
+    - Mismo código de país del SII. Si no se envía, se usa `receiver_country_code` y, si tampoco viene, `destination_country_code`.
+
+  - `sale_clause_code` (String): **Cláusula de venta / Incoterm** — el `CodClauVenta` del DTE
+    - Define hasta dónde llegan la responsabilidad y el costo del vendedor. **No es lo mismo que `sale_mode_code`**, que es la *modalidad* de venta.
+    - Se acepta el **código del SII o el nombre del Incoterm** (`"5"` o `"FOB"`, indistintamente; el nombre no distingue mayúsculas ni acentos).
+    - Códigos: `"1"` = CIF, `"2"` = CFR, `"3"` = EXW, `"4"` = FAS, `"5"` = FOB, `"6"` = S/CL, `"8"` = OTROS, `"9"` = DDP, `"10"` = FCA, `"11"` = CPT, `"12"` = CIP, `"17"` = DAT, `"18"` = DAP.
+    - Un valor fuera de esta tabla devuelve `400` con la lista de opciones válidas.
+    - Para exportación de **bienes** el SII la exige; para exportación de **servicios** es opcional.
+
+  - `export_payment_method_code` (String): **Forma de pago de exportación** — el `FmaPagExp` del DTE
+    - Cómo se paga la operación: cobranza, acreditivo (carta de crédito), anticipo, etc. **No es `header.payment_method`**: ése es la forma de pago de las facturas nacionales (contado / crédito) y no aplica a exportación.
+    - Se acepta el **código del SII o el nombre** (`"11"` o `"ACRED"`, indistintamente).
+    - Códigos: `"1"` = COB1, `"2"` = COBRANZA, `"11"` = ACRED, `"12"` = CBOF, `"21"` = S/PAGO, `"32"` = ANTICIPO, `"50"` = ANT/COB, `"60"` = ANT/CRED, `"80"` = S/PAGO/COB.
+    - Si no se envía, el documento se emite con `"21"` (sin pago); en ese caso el SII exige que el total en pesos vaya en cero.
+    - Un valor fuera de esta tabla devuelve `400` con la lista de opciones válidas.
+
+  - `exchange_rate` (String o Number): **Tipo de cambio** a pesos chilenos (ej: `"965.40"`)
+    - Si no se envía, la plataforma usa el observado del día de emisión.
+
+  - `tax_id_receptor` (String): Tax ID / identificador tributario del receptor extranjero
+  - `departure_port_code` / `departure_port_name` (String): Puerto de embarque (código del SII / nombre)
+  - `arrival_port_code` / `arrival_port_name` (String): Puerto de desembarque (código del SII / nombre)
+  - `total_packages` (Integer): Total de bultos
+  - `export_type` (String): `IndServicio` del DTE. Vacío o `"0"` = exportación de bienes; `"3"`/`"4"`/`"5"`/`"6"` = exportación de servicios.
+
+**details (Obligatorio)**
+- **Tipo:** Array
+- **Descripción:** Lista de productos exportados
+- **Campos de cada elemento:**
+  - `item_name` (String): Nombre del producto exportado
+  - `quantity` (Number): Cantidad exportada
+  - `unit_price` (Number): Precio unitario sin IVA FOB (Free on Board)
+  - `gross_unit_price` (Number): **No aplica a este tipo de documento.** Solo válido para boletas electrónicas (DTE 39 y 41).
+
+**header (Obligatorio)**
+- **Tipo:** Object
+- **Campos obligatorios:**
+  - `sale_transaction_type` (Integer): Tipo de transacción de venta
+    - `1`: Operación constituye venta
+    - `2`: Ventas por acto o contrato
+    - `3`: Boleto de pasaje emitido por agencias
+  - `currency` (String): Moneda de la transacción
+    - `"USD"`: Dólares americanos
+    - `"EUR"`: Euros
+    - `"CLP"`: Pesos chilenos
+
+</details>
+
+<details>
+<summary><strong>Nota de Crédito (DTE 61)</strong> - Para anular o corregir documentos emitidos</summary>
+
+Incluye todos los campos de la Factura Electrónica, más:
+
+**references (Obligatorio)**
+- **Tipo:** Array
+- **Descripción:** Referencias al documento que se anula o modifica
+- **Campos de cada elemento:**
+  - `dte_type_code` (String): Código del documento original (ej: "33", "34")
+  - `reference_folio` (Integer): Folio del documento original
+  - `reference_date` (String): Fecha del documento original (formato YYYY-MM-DD)
+  - `reference_reason` (String): Razón de la referencia
+    - Para anulación total: `"ANULA DOCUMENTO DE LA REFERENCIA"`
+    - Para corrección: Descripción del motivo de corrección
+
+**Casos de uso:**
+- Anulación total de un documento
+- Corrección de errores en documentos emitidos
+- Descuentos o devoluciones
+
+</details>
+
+<details>
+<summary><strong>Boleta de Honorarios (DTE 80)</strong> - Para pagos de servicios profesionales</summary>
+
+Incluye todos los campos de la Factura Electrónica, con estas diferencias:
+
+**document_issuer (Obligatorio)**
+- **Tipo:** Object
+- **Descripción:** El profesional que emite la boleta (persona natural). Su clave tributaria del SII debe estar conectada en Cauze.
+
+**document_receiver (Condicional)**
+- **Tipo:** Object
+- **Descripción:** Datos de quien paga los honorarios (persona o empresa que contrata el servicio)
+- **Obligatoriedad:** Condicional - se puede usar solo RUT, pero se recomienda información completa
+- **Campos:**
+  - `rut` (String): **Obligatorio** - RUT de quien paga
+  - `business_name` (String): **Opcional** - Nombre o razón social
+  - `business_activity` (String): **Opcional** - Giro
+  - `address` (String): **Opcional** - Dirección
+  - `district` (String): **Opcional** - Comuna
+  - `city` (String): **Opcional** - Ciudad
+  - `email` (String): **Opcional** - Email de contacto
+
+**details (Obligatorio)**
+- **Tipo:** Array
+- **Campos de cada elemento:** Mismos campos que Factura Electrónica (`item_name`, `quantity`, `unit_price`)
+- `gross_unit_price` (Number): **No aplica a este tipo de documento** (Boleta de Honorarios, DTE 80). Solo válido para boletas electrónicas de venta (DTE 39 y 41).
+
+**header (Opcional)**
+- **Tipo:** Object
+- **Campos:**
+  - `retention_type` (String): **Quién entera la retención al SII.** Opcional; por defecto `"RETRECEPTOR"`.
+    - `"RETRECEPTOR"`: **Retiene el receptor** (quien paga la boleta) y entera el impuesto al SII.
+    - `"RETCONTRIBUYENTE"`: **Retiene el propio emisor** (el profesional) y entera el impuesto al SII.
+  - `payment_method` (String): **Forma de pago** (opcional pero recomendado)
+    - `"1"`: Contado
+    - `"2"`: Crédito
+  - `due_date` (String): **Fecha de vencimiento** (opcional, formato YYYY-MM-DD)
+  - `authorized_user_rut` (String): **Opcional** - Emisión por **usuario autorizado**. RUT del usuario autorizado por el SII (dueño de la credencial `sii_company`) que emite la boleta en representación del emisor (`document_issuer.rut`). Úsalo cuando el RUT del emisor es distinto del usuario que tiene la sesión SII, para seleccionar **determinísticamente** qué credencial usar. Solo aplica a boletas de honorarios (DTE 80 y 90); en otros tipos de documento la API responde `422`.
+
+<Note>
+**¿Cuándo usar `authorized_user_rut`?** El emisor de la boleta es siempre `document_issuer.rut`. Cuando una misma cuenta tiene acceso a **varias** credenciales `sii_company` (p. ej. un contador que emite para varios contribuyentes), enviar `header.authorized_user_rut` indica exactamente cuál usuario autorizado realiza la emisión. Sin este campo, la API elige una credencial `sii_company` accesible de forma no determinística. El campo no se persiste en el documento; queda registrado en los logs de la API.
+</Note>
+
+**Cálculo automático de retención:**
+- **Tasa**: la tasa vigente según el año de emisión (14,5% en 2025, **15,25% en 2026**, 16% en 2027 y 17% desde 2028), sobre el monto bruto
+- **Base imponible**: Suma de (quantity × unit_price) por cada ítem en details
+- **Retención**: `base_imponible × tasa` (en 2026, `× 0,1525`)
+- **Líquido**: `base_imponible - retención`
+- **Responsable**: quien indique `retention_type`
+- **Respuesta**: el documento emitido trae `honorary_amounts` con `gross_amount`, `retention_rate`, `retention_amount` y `net_amount`. Ver [Emitir una boleta de honorarios](/api-reference/v2/honorary/emission).
+
+**Notas:**
+- Aplica la retención legal del año sobre el monto bruto (15,25% en 2026)
+- Se utiliza para pagos a profesionales independientes
+- No requiere todos los datos del receptor obligatoriamente
+
+</details>
+
+<details>
+<summary><strong>Boleta de Honorarios de Terceros (DTE 90)</strong> - Para plataformas digitales</summary>
+
+Documento para que plataformas digitales emitan boletas de honorarios en nombre de terceros (contribuyentes reales). Código DTE `"90"`: Boleta de Honorarios a Terceros Electrónica. La estructura del request es **idéntica a DTE 80**; la diferencia está en el código `dte_type.code: "90"`.
+
+**Requisito previo: agregar el contribuyente real (SII Company)**
+
+Antes de emitir DTE 90, debes registrar el contribuyente real en Cauze:
+
+1. El `document_issuer.rut` debe corresponder a una **MasterEntity** ya existente en Cauze.
+2. Esa entidad debe tener **credenciales SII de tipo `sii_company`** configuradas y activas.
+3. La API usa el RUT de `document_issuer` para buscar la entidad emisora; si no existe o no tiene credenciales, la emisión falla.
+
+**¿Qué es sii_company?** Es el tipo de credencial SII para empresas que emiten boletas de honorarios de terceros (a diferencia de credenciales personales). El contribuyente real (restaurante, empresa cliente) debe tener esta credencial en Cauze.
+
+**Pasos para configurar:**
+- Crear o importar la MasterEntity del contribuyente real (RUT, razón social, etc.).
+- Configurar credenciales SII de tipo `sii_company` para esa entidad.
+- Opcionalmente enrolar usuarios autorizados para emisión por terceros (ver [API de Honorarios](/api-reference/honorary/introduction)).
+
+**X-Use-Defaults para DTE 90**
+
+**Sí se puede usar** `X-Use-Defaults: true`, pero con una limitación importante:
+
+- **document_issuer:** El sistema completa datos desde la MasterEntity que coincida con `document_issuer.rut`. Si el contribuyente real **no está registrado** en Cauze, X-Use-Defaults no podrá completar datos y deberás enviar todos los campos obligatorios.
+- **document_receiver:** Igual que DTE 80; si el RUT existe en Cauze, se completan datos.
+- **date_issued, header.payment_method:** Se aplican los mismos defaults que para otros tipos.
+
+**Recomendación:** Si emites DTE 90 de forma recurrente, registra los contribuyentes reales (restaurantes, clientes) como MasterEntity en Cauze para poder usar X-Use-Defaults con solo el RUT.
+
+**dte_type (Obligatorio)**
+- `code` (String): `"90"`, Boleta de Honorarios a Terceros Electrónica
+
+**document_issuer (Obligatorio)**
+- **Tipo:** Object
+- **Descripción:** Contribuyente real, el tercero en cuyo nombre emite la plataforma: quien paga los honorarios (restaurante, empresa cliente, etc.).
+- **Campos obligatorios:**
+  - `rut` (String): RUT del contribuyente real: **debe existir como MasterEntity con credenciales sii_company**
+  - `business_name` (String): Razón social del contribuyente real
+  - `activity_code` (Integer): Código de actividad económica (ej: 620900)
+- **Con X-Use-Defaults:** Si el RUT existe en Cauze, los demás campos se completan automáticamente.
+
+**document_receiver (Obligatorio)**
+- **Tipo:** Object
+- **Descripción:** Profesional que recibe los honorarios.
+- **Campos obligatorios:** `rut` (String)
+- **Opcionales:** `business_name`, `business_activity`, `address`, `district`, `city`, `contact`
+
+**details (Obligatorio)**
+- Array con `item_name`, `quantity`, `unit_price`
+- `gross_unit_price`: **No aplica a este tipo de documento** (Boleta de Honorarios de Terceros, DTE 90). Solo válido para boletas electrónicas de venta (DTE 39 y 41).
+
+**header (Opcional)**
+- Mismos campos que DTE 80: `retention_type` (`"RETRECEPTOR"` o `"RETCONTRIBUYENTE"`, por defecto `"RETRECEPTOR"`), `payment_method`, `due_date`, `authorized_user_rut`
+
+**Responsabilidades:**
+- **Contribuyente real** (document_issuer): Debe estar en Cauze con credenciales sii_company; es el responsable tributario.
+- **Retención:** la tasa legal del año sobre el monto bruto (15,25% en 2026), igual que DTE 80.
+
+**Casos de uso:**
+- Apps de delivery (Rappi, Uber Eats): restaurante paga al repartidor
+- Plataformas freelance: empresa paga al freelancer
+- Marketplaces de servicios: cliente paga al proveedor
+
+</details>
+
+<a id="validacion-de-campos-desconocidos"></a>
+
+## Validación de campos desconocidos
+
+La API compara cada documento con los campos que acepta. Un campo que no existe (por ejemplo, un nombre mal escrito o de una versión antigua de la documentación) **no se usa al emitir**: antes se descartaba sin aviso; ahora se informa.
+
+### Modo aviso: `warnings`
+
+La respuesta del batch (v1 y v2) puede incluir un arreglo `warnings` en el primer nivel, con un elemento por campo desconocido. El documento **se crea igual**, sin ese campo.
+

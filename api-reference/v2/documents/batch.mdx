@@ -1,0 +1,29 @@
+---
+title: 'Emisión masiva de facturas electrónicas al SII (API v2)'
+sidebarTitle: 'Emisión masiva de documentos'
+description: 'POST /v2/documents/batch/: emite hasta 500 facturas, boletas, notas de crédito, guías de despacho o facturas de exportación al SII en una llamada, con Idempotency-Key y resultados por webhook.'
+openapi: 'api-reference/openapi-v2.json POST /documents/batch/'
+---
+
+import DocumentsBatchBody1 from '/snippets/api/documents-batch-1.mdx';
+import DocumentsBatchBody2 from '/snippets/api/documents-batch-2.mdx';
+
+<DocumentsBatchBody1 />
+
+```json
+{
+  "batch_id": "doba_4829301923847561203",
+  "status": "processing",
+  "warnings": [
+    {
+      "document_index": 0,
+      "field": "header.transfer_indicator",
+      "code": "unknown_field",
+      "message": "Campo desconocido: se ignoró.",
+      "suggestion": "transport_data.transport_type"
+    }
+  ]
+}
+```
+
+<DocumentsBatchBody2 />

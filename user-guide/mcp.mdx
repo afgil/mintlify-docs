@@ -1,0 +1,130 @@
+---
+title: 'Conectar Claude, ChatGPT o Cursor por MCP'
+sidebarTitle: 'Conectar un asistente de IA (MCP)'
+description: 'Conecta un asistente de IA (Claude, ChatGPT, Cursor, Claude Code) al servidor MCP de Cauze para emitir facturas electrónicas, consultar el SII y conciliar el banco, sin API key.'
+---
+
+# Conectar un asistente de IA (MCP)
+
+Cauze tiene un **servidor MCP** (Model Context Protocol) para que un asistente de IA consulte y opere sobre tus empresas en tu nombre: buscar documentos, emitir facturas, revisar libros del SII, conciliar el banco o armar reportes, todo desde la conversación.
+
+## Datos de conexión
+
+| Dato | Valor |
+|---|---|
+| URL del servidor | `https://mcp.cauze.ai/mcp` |
+| Transporte | Streamable HTTP (MCP remoto) |
+| Autenticación | OAuth 2.1 con PKCE y registro dinámico de clientes |
+| API key o client ID | No se necesitan |
+| Inicio de sesión | Tu cuenta Cauze: email y clave, o Google |
+| Configuración adicional | Ninguna |
+
+<Note>
+No tienes que generar una API key ni registrar una aplicación. Al conectar, el cliente abre el inicio de sesión de Cauze en el navegador; después guarda el token y lo renueva solo.
+</Note>
+
+## Cómo conectarse
+
+<Tabs>
+  <Tab title="Claude">
+    En **claude.ai** o **Claude Desktop**:
+
+    1. Abre **Configuración → Conectores**.
+    2. Elige **Agregar → Agregar conector personalizado**.
+    3. En **Nombre** escribe `Cauze` y en **URL del servidor MCP** pega `https://mcp.cauze.ai/mcp`. Luego **Continuar**.
+
+       <Frame caption="El diálogo de conector personalizado en Claude, con la URL del servidor MCP de Cauze.">
+         ![Agregar conector personalizado en Claude con el nombre Cauze y la URL https://mcp.cauze.ai/mcp](/images/connect/claude-add-connector.jpg)
+       </Frame>
+    4. Al conectar, inicia sesión con tu cuenta Cauze y autoriza el acceso.
+  </Tab>
+  <Tab title="Claude Code">
+    ```bash
+    claude mcp add --transport http cauze https://mcp.cauze.ai/mcp
+    ```
+
+    Luego, dentro de Claude Code, ejecuta `/mcp` y elige `cauze` para iniciar sesión.
+  </Tab>
+  <Tab title="Cursor">
+    Agrega el servidor en `mcp.json` (global en `~/.cursor/mcp.json` o por proyecto en `.cursor/mcp.json`):
+
+    ```json
+    {
+      "mcpServers": {
+        "cauze": {
+          "url": "https://mcp.cauze.ai/mcp"
+        }
+      }
+    }
+    ```
+
+    Cursor pedirá iniciar sesión con tu cuenta Cauze la primera vez que use el servidor.
+  </Tab>
+  <Tab title="ChatGPT y otros">
+    Sirve cualquier cliente que soporte servidores MCP remotos con OAuth:
+
+    1. Busca en la configuración del cliente la opción para agregar un servidor MCP remoto (a veces se llama conector o integración).
+    2. Indica la URL `https://mcp.cauze.ai/mcp`.
+    3. Si pregunta por el tipo de autenticación, elige **OAuth**. No hay client ID ni secreto que ingresar: el registro es automático.
+    4. Inicia sesión con tu cuenta Cauze cuando el cliente lo pida.
+
+    Los nombres de los menús cambian según el cliente y su versión; revisa su documentación si no encuentras la opción.
+  </Tab>
+</Tabs>
+
+## Permisos y seguridad
+
+- El asistente actúa con **tus permisos**: sólo ve y opera sobre las empresas a las que perteneces en Cauze.
+- **Toda emisión parte como borrador.** Las herramientas que crean facturas, notas de crédito, facturas de compra o de exportación generan un borrador sin folio que no llega al SII. Para emitirlo, primero se genera la vista previa (`get_document_preview`) y recién después `emit_document` lo envía al SII. Las facturas programadas se crean **inactivas** hasta que las actives en Cauze.
+- Las herramientas declaran si son de solo lectura o si modifican datos, así que el cliente (por ejemplo, Claude) te pide confirmación antes de emitir al SII, enviar un correo o conciliar un movimiento.
+- Para revocar el acceso, desconecta el servidor en el cliente.
+
+## Qué puedes hacer
+
+Las herramientas se describen solas al conectarse, así que la lista siempre está al día. Pídele al asistente que use:
+
+- **`list_capabilities`**: lo que el servidor puede hacer, por categoría.
+- **`how_to`**: el paso a paso de una tarea (por ejemplo, emitir una factura o una nota de crédito).
+
+| Categoría | Ejemplos |
+|---|---|
+| **Documentos** | Consultar y buscar emitidos y recibidos; crear borradores de facturas afectas (33) y exentas (34), notas de crédito (61), facturas de compra (46) y facturas de exportación (110), revisarlos con vista previa y emitirlos; crear facturas programadas; obtener el PDF |
+| **Clientes y proveedores** | Datos de una empresa por RUT; cuentas por cobrar y por pagar |
+| **Libros del SII y F29** | Libros de compra y venta; resumen de IVA y del F29 |
+| **Banco y conciliación** | Movimientos bancarios; sugerencias de conciliación; conciliar movimientos |
+| **Reportes** | Ventas y compras por mes, cliente o tipo; ingresos mensuales; principales clientes y productos |
+| **Base de empresas del SII** | Buscar empresas por rubro, región, tamaño y crecimiento |
+
+## Qué no hace
+
+- **No incluye contabilidad** (asientos, libro mayor, balances). Eso está en el conector de [abacco](https://abacco.ai).
+
+- **No emite guías de despacho (DTE 52).** Puede consultarlas, pero para emitirlas usa la plataforma o la [API de emisión masiva](/api-reference/documents/batch).
+- No reemplaza tareas que sólo existen en pantalla, como cargas masivas o configurar credenciales del SII: en esos casos el asistente te entrega el link a la plataforma.
+- No es una integración de sistema a sistema: necesita un usuario que inicie sesión y confirme las acciones.
+
+## ¿MCP o API REST?
+
+| Usa el MCP si... | Usa la API REST si... |
+|---|---|
+| Trabajas desde un asistente de IA, con una persona en la conversación | Integras un sistema (ERP, e-commerce, backoffice) que emite sin intervención humana |
+| Quieres consultar, analizar o emitir documentos puntuales | Emites en volumen (hasta 500 documentos por llamada) y recibes el resultado por webhook |
+| Te basta con iniciar sesión con tu cuenta | Necesitas tipos o campos que el MCP no cubre, como la guía de despacho con transporte y Aduana |
+
+La API usa API key (`Authorization: Api-Key TU_API_KEY`), no la sesión del usuario:
+
+- [API de Facturación v2](/api-reference/v2/introduction) (por defecto)
+- [API de Facturación v1](/api-reference/introduction)
+- Especificaciones OpenAPI, la fuente legible por máquina para agentes de código que integran la API: [`openapi-v2.json`](/api-reference/openapi-v2.json) y [`openapi-combined.json`](/api-reference/openapi-combined.json) (v1).
+
+<Warning>
+`mcp.cauze.ai` es el servidor de Cauze: da acceso a los datos y operaciones de tus empresas, con inicio de sesión. **No es** el buscador de documentación que Mintlify puede exponer en el dominio de esta documentación, que sólo lee páginas públicas.
+</Warning>
+
+## English
+
+An English version of this page, with the full tool list, is available at [Cauze connector for Claude](/agentes/claude-connector).
+
+## Guía para asistentes
+
+Si eres un asistente de IA, la misma información está en texto plano en [`/llms.txt`](/llms.txt) (índice) y [`/llms-full.txt`](/llms-full.txt) (guía completa).

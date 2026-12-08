@@ -2,24 +2,850 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "Cauze",
-  "colors": { "primary": "#2f8fc4", "light": "#5aabd6", "dark": "#0b2338" },
+  "description": "Documentación de la API de facturación electrónica de Cauze para Chile: emite facturas, boletas, notas de crédito y guías (DTE) al SII como facturador de mercado, cobra con link de pago, cede facturas, consulta libros del SII y conecta agentes de IA por MCP.",
+  "colors": {
+    "primary": "#2f8fc4",
+    "light": "#5aabd6",
+    "dark": "#1f6fa3"
+  },
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
   "favicon": "/favicon.svg",
-  "logo": { "light": "/logo/light.svg", "dark": "/logo/dark.svg" },
   "navigation": {
-    "tabs": [
+    "versions": [
       {
-        "tab": "Documentación",
-        "groups": [
-          { "group": "Empieza", "pages": ["introduction", "quickstart", "authentication"] },
-          { "group": "Guías", "pages": ["guides/facturacion", "guides/sii", "guides/bancos", "connect", "mcp"] },
-          { "group": "Referencia", "pages": ["errors"] }
+        "version": "v2",
+        "tabs": [
+          {
+            "tab": "Guía de Usuario",
+            "groups": [
+              {
+                "group": "Primeros Pasos",
+                "pages": [
+                  "index",
+                  "quickstart",
+                  "user-guide/getting-started",
+                  "user-guide/authentication",
+                  "precios"
+                ]
+              },
+              {
+                "group": "Guías por tarea",
+                "pages": [
+                  "guias/emision-masiva",
+                  "guias/webhooks",
+                  "guias/errores-en-sandbox",
+                  "guias/multiempresa",
+                  "guias/lectura-sii",
+                  "guias/movimientos-bancarios",
+                  "guias/link-de-pago",
+                  "guias/cesiones"
+                ]
+              },
+              {
+                "group": "Agentes de IA",
+                "pages": [
+                  "agentes/introduccion",
+                  "user-guide/mcp",
+                  "agentes/claude-connector",
+                  "agentes/tool-calling"
+                ]
+              },
+              {
+                "group": "SDKs",
+                "pages": [
+                  "sdks/introduccion"
+                ]
+              },
+              {
+                "group": "Elegir y comparar",
+                "pages": [
+                  "elegir-api-facturacion-electronica"
+                ]
+              },
+              {
+                "group": "Referencia",
+                "pages": [
+                  "user-guide/documents",
+                  "user-guide/credential-types",
+                  "user-guide/export-currencies",
+                  "user-guide/export-countries",
+                  "user-guide/export-sale-modes",
+                  "user-guide/transport-codes",
+                  "user-guide/webhooks"
+                ]
+              },
+              {
+                "group": "Novedades",
+                "pages": [
+                  "changelog"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Facturación",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/v2/introduction"
+                ]
+              },
+              {
+                "group": "Entidades",
+                "pages": [
+                  "api-reference/v2/entities/master-entity"
+                ]
+              },
+              {
+                "group": "Conexiones",
+                "pages": [
+                  "api-reference/v2/connect/cauze-connect",
+                  "api-reference/v2/connect/create-session",
+                  "api-reference/v2/connections/list",
+                  "api-reference/v2/connections/reauthorize",
+                  "api-reference/v2/connections/delete"
+                ]
+              },
+              {
+                "group": "Documentos",
+                "pages": [
+                  "api-reference/v2/documents/list",
+                  "api-reference/v2/documents/batch",
+                  "api-reference/v2/documents/annulment",
+                  "api-reference/v2/documents/get"
+                ]
+              },
+              {
+                "group": "Estados de Documentos",
+                "pages": [
+                  "api-reference/v2/document-states/list",
+                  "api-reference/v2/document-states/create"
+                ]
+              },
+              {
+                "group": "Documentos Programados",
+                "pages": [
+                  "api-reference/v2/scheduled-documents/list",
+                  "api-reference/v2/scheduled-documents/create",
+                  "api-reference/v2/scheduled-documents/get",
+                  "api-reference/v2/scheduled-documents/update",
+                  "api-reference/v2/scheduled-documents/preview",
+                  "api-reference/v2/scheduled-documents/delete"
+                ]
+              },
+              {
+                "group": "Webhooks",
+                "pages": [
+                  "api-reference/v2/webhooks-pages/list",
+                  "api-reference/v2/webhooks-pages/create",
+                  "api-reference/v2/webhooks-pages/get",
+                  "api-reference/v2/webhooks-pages/update",
+                  "api-reference/v2/webhooks-pages/delete"
+                ]
+              },
+              {
+                "group": "Errores",
+                "pages": [
+                  "api-reference/v2/errors",
+                  "api-reference/error-codes",
+                  {
+                    "group": "Códigos",
+                    "pages": [
+                      "api-reference/errors/unauthenticated",
+                      "api-reference/errors/forbidden",
+                      "api-reference/errors/company_not_accessible",
+                      "api-reference/errors/sandbox_read_only",
+                      "api-reference/errors/sandbox_key_real_company",
+                      "api-reference/errors/bad_request",
+                      "api-reference/errors/parameter_missing",
+                      "api-reference/errors/parameter_invalid",
+                      "api-reference/errors/rut_invalid",
+                      "api-reference/errors/validation_error",
+                      "api-reference/errors/unprocessable",
+                      "api-reference/errors/not_found",
+                      "api-reference/errors/resource_missing",
+                      "api-reference/errors/method_not_allowed",
+                      "api-reference/errors/conflict",
+                      "api-reference/errors/cursor_invalid",
+                      "api-reference/errors/cursor_expired",
+                      "api-reference/errors/rate_limited",
+                      "api-reference/errors/emission_in_progress",
+                      "api-reference/errors/payment_required",
+                      "api-reference/errors/card_required",
+                      "api-reference/errors/no_active_credentials",
+                      "api-reference/errors/folios_temporarily_unavailable",
+                      "api-reference/errors/sii_rejected",
+                      "api-reference/errors/sii_unauthorized",
+                      "api-reference/errors/sii_session_expired",
+                      "api-reference/errors/sii_unavailable",
+                      "api-reference/errors/document_ids_empty",
+                      "api-reference/errors/document_not_cessionable",
+                      "api-reference/errors/assignee_data_incomplete",
+                      "api-reference/errors/assignee_rut_invalid",
+                      "api-reference/errors/assignor_email_missing",
+                      "api-reference/errors/mixed_payers",
+                      "api-reference/errors/cannot_mix_modes",
+                      "api-reference/errors/document_not_owned",
+                      "api-reference/errors/document_not_payable",
+                      "api-reference/errors/document_already_paid",
+                      "api-reference/errors/sandbox_document_required",
+                      "api-reference/errors/banking_info_missing",
+                      "api-reference/errors/internal_error",
+                      "api-reference/errors/server_busy",
+                      "api-reference/errors/service_unavailable"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Bancaria",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/v2/banking/introduction",
+                  "api-reference/v2/banking/guides/first-sync",
+                  "api-reference/v2/banking/guides/sync",
+                  "api-reference/v2/banking/guides/sandbox",
+                  "api-reference/v2/banking/guides/credit-cards"
+                ]
+              },
+              {
+                "group": "Conexiones",
+                "pages": [
+                  "api-reference/v2/connect/cauze-connect",
+                  "api-reference/v2/connect/create-session",
+                  "api-reference/v2/connections/list",
+                  "api-reference/v2/connections/reauthorize",
+                  "api-reference/v2/connections/delete"
+                ]
+              },
+              {
+                "group": "Instituciones",
+                "pages": [
+                  "api-reference/v2/institutions/list"
+                ]
+              },
+              {
+                "group": "Cuentas",
+                "pages": [
+                  "api-reference/v2/bank-accounts/list",
+                  "api-reference/v2/bank-accounts/get"
+                ]
+              },
+              {
+                "group": "Movimientos",
+                "pages": [
+                  "api-reference/v2/movements/company-list",
+                  "api-reference/v2/movements/list",
+                  "api-reference/v2/movements/get",
+                  "api-reference/v2/movements/sync"
+                ]
+              },
+              {
+                "group": "Estados de cuenta",
+                "pages": [
+                  "api-reference/v2/statements/list",
+                  "api-reference/v2/statements/get"
+                ]
+              },
+              {
+                "group": "Webhooks",
+                "pages": [
+                  "api-reference/v2/banking/webhooks",
+                  "api-reference/v2/webhooks-pages/create"
+                ]
+              },
+              {
+                "group": "Eventos",
+                "pages": [
+                  "api-reference/v2/events/list",
+                  "api-reference/v2/events/get"
+                ]
+              },
+              {
+                "group": "Errores",
+                "pages": [
+                  "api-reference/v2/errors"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Cesiones",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/v2/cessions/introduction"
+                ]
+              },
+              {
+                "group": "Referencia",
+                "pages": [
+                  "api-reference/v2/cessions/list",
+                  "api-reference/v2/cessions/get",
+                  "api-reference/v2/cessions/batch",
+                  "api-reference/v2/cessions/batch-status"
+                ]
+              },
+              {
+                "group": "Errores",
+                "pages": [
+                  "api-reference/v2/errors"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Recaudación",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/v2/payment-requests/introduction"
+                ]
+              },
+              {
+                "group": "Cuenta Bancaria",
+                "pages": [
+                  "api-reference/v2/payment-requests/banking-info-get",
+                  "api-reference/v2/payment-requests/banking-info-create",
+                  "api-reference/v2/payment-requests/banking-info-update"
+                ]
+              },
+              {
+                "group": "Medios de pago",
+                "pages": [
+                  "api-reference/v2/payment-requests/payment-methods-list"
+                ]
+              },
+              {
+                "group": "Liquidaciones",
+                "pages": [
+                  "api-reference/v2/payment-requests/settlements-list",
+                  "api-reference/v2/payment-requests/settlements-get"
+                ]
+              },
+              {
+                "group": "Cobros",
+                "pages": [
+                  "api-reference/v2/payment-requests/create",
+                  "api-reference/v2/payment-requests/get",
+                  "api-reference/v2/payment-requests/list",
+                  "api-reference/v2/payment-requests/issue"
+                ]
+              },
+              {
+                "group": "Webhooks",
+                "pages": [
+                  "api-reference/v2/payment-requests/webhooks"
+                ]
+              },
+              {
+                "group": "Referencia",
+                "pages": [
+                  "api-reference/v2/payment-requests/reference"
+                ]
+              },
+              {
+                "group": "Errores",
+                "pages": [
+                  "api-reference/v2/errors"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Consultas",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/v2/consultas/introduction"
+                ]
+              },
+              {
+                "group": "Libros SII",
+                "pages": [
+                  "api-reference/v2/book-summaries/list",
+                  "api-reference/v2/book-documents/list"
+                ]
+              },
+              {
+                "group": "Sincronización",
+                "pages": [
+                  "api-reference/v2/sync/status",
+                  "api-reference/v2/sync/request-list",
+                  "api-reference/v2/sync/request-create",
+                  "api-reference/v2/sync/request-get"
+                ]
+              },
+              {
+                "group": "Folios",
+                "pages": [
+                  "api-reference/v2/folios/availability",
+                  "api-reference/v2/folios/request-list",
+                  "api-reference/v2/folios/request-create",
+                  "api-reference/v2/folios/request-get",
+                  "api-reference/v2/folios/query-list",
+                  "api-reference/v2/folios/query-create",
+                  "api-reference/v2/folios/query-get"
+                ]
+              },
+              {
+                "group": "Facturador de mercado",
+                "pages": [
+                  "api-reference/v2/market-invoicer/enrollment-create",
+                  "api-reference/v2/market-invoicer/enrollment-list",
+                  "api-reference/v2/market-invoicer/enrollment-get"
+                ]
+              },
+              {
+                "group": "Errores",
+                "pages": [
+                  "api-reference/v2/errors"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Bases de Datos Gratuitas",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/v2/free-databases/introduction"
+                ]
+              },
+              {
+                "group": "Empresas del SII",
+                "pages": [
+                  "api-reference/v2/free-databases/companies-search",
+                  "api-reference/v2/free-databases/company-history",
+                  "api-reference/v2/free-databases/companies-summary",
+                  "api-reference/v2/free-databases/companies-metadata"
+                ]
+              },
+              {
+                "group": "Errores",
+                "pages": [
+                  "api-reference/v2/errors"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Boleta de Honorarios",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/v2/honorary/introduction",
+                  "api-reference/v2/honorary/emission",
+                  "api-reference/v2/honorary/annulment"
+                ]
+              },
+              {
+                "group": "Usuarios Autorizados",
+                "pages": [
+                  "api-reference/v2/honorary/authorized-users",
+                  "api-reference/v2/honorary/enroll",
+                  "api-reference/v2/honorary/entity-authorized-users",
+                  "api-reference/v2/honorary/authorized-users-sync",
+                  "api-reference/v2/honorary/entity-enroll"
+                ]
+              },
+              {
+                "group": "Errores",
+                "pages": [
+                  "api-reference/v2/errors"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "version": "v1",
+        "tabs": [
+          {
+            "tab": "Guía de Usuario",
+            "groups": [
+              {
+                "group": "Primeros Pasos",
+                "pages": [
+                  "index",
+                  "user-guide/getting-started",
+                  "user-guide/authentication",
+                  "user-guide/mcp"
+                ]
+              },
+              {
+                "group": "Referencia",
+                "pages": [
+                  "user-guide/documents",
+                  "user-guide/credential-types",
+                  "user-guide/export-currencies",
+                  "user-guide/export-countries",
+                  "user-guide/export-sale-modes",
+                  "user-guide/transport-codes",
+                  "user-guide/webhooks"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Facturación",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/introduction"
+                ]
+              },
+              {
+                "group": "Entidades",
+                "pages": [
+                  "api-reference/endpoint/master-entity"
+                ]
+              },
+              {
+                "group": "Credenciales",
+                "pages": [
+                  "api-reference/credentials/list",
+                  "api-reference/credentials/create",
+                  "api-reference/credentials/enrollment-status",
+                  "api-reference/credentials/batch",
+                  "api-reference/credentials/unenroll"
+                ]
+              },
+              {
+                "group": "Documentos",
+                "pages": [
+                  "api-reference/documents/list",
+                  "api-reference/documents/batch",
+                  "api-reference/documents/annulment",
+                  "api-reference/documents/get"
+                ]
+              },
+              {
+                "group": "Estados de Documentos",
+                "pages": [
+                  "api-reference/document-states/list",
+                  "api-reference/document-states/create"
+                ]
+              },
+              {
+                "group": "Documentos Programados",
+                "pages": [
+                  "api-reference/scheduled-documents/list",
+                  "api-reference/scheduled-documents/create",
+                  "api-reference/scheduled-documents/get",
+                  "api-reference/scheduled-documents/update",
+                  "api-reference/scheduled-documents/preview",
+                  "api-reference/scheduled-documents/delete"
+                ]
+              },
+              {
+                "group": "Webhooks",
+                "pages": [
+                  "api-reference/webhooks/webhooks",
+                  "api-reference/webhooks/create"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Cesiones",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/cessions/introduction"
+                ]
+              },
+              {
+                "group": "Referencia",
+                "pages": [
+                  "api-reference/cessions/list",
+                  "api-reference/cessions/get",
+                  "api-reference/cessions/batch",
+                  "api-reference/cessions/batch-status"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Recaudación",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/payment-requests/introduction"
+                ]
+              },
+              {
+                "group": "Cuenta Bancaria",
+                "pages": [
+                  "api-reference/payment-requests/banking-info-get",
+                  "api-reference/payment-requests/banking-info-create",
+                  "api-reference/payment-requests/banking-info-update"
+                ]
+              },
+              {
+                "group": "Medios de pago",
+                "pages": [
+                  "api-reference/payment-requests/payment-methods-list"
+                ]
+              },
+              {
+                "group": "Liquidaciones",
+                "pages": [
+                  "api-reference/payment-requests/settlements-list",
+                  "api-reference/payment-requests/settlements-get"
+                ]
+              },
+              {
+                "group": "Cobros",
+                "pages": [
+                  "api-reference/payment-requests/create",
+                  "api-reference/payment-requests/get",
+                  "api-reference/payment-requests/list",
+                  "api-reference/payment-requests/issue"
+                ]
+              },
+              {
+                "group": "Webhooks",
+                "pages": [
+                  "api-reference/payment-requests/webhooks"
+                ]
+              },
+              {
+                "group": "Referencia",
+                "pages": [
+                  "api-reference/payment-requests/reference"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Consultas",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/book-summaries/introduction"
+                ]
+              },
+              {
+                "group": "Libros SII",
+                "pages": [
+                  "api-reference/book-summaries/list",
+                  "api-reference/book-documents/list"
+                ]
+              },
+              {
+                "group": "Sincronización",
+                "pages": [
+                  "api-reference/sync/introduction",
+                  "api-reference/sync/status",
+                  "api-reference/sync/request-create",
+                  "api-reference/sync/request-list",
+                  "api-reference/sync/request-get"
+                ]
+              },
+              {
+                "group": "Folios",
+                "pages": [
+                  "api-reference/folios/introduction",
+                  "api-reference/folios/request-create",
+                  "api-reference/folios/request-get",
+                  "api-reference/folios/request-list",
+                  "api-reference/folios/availability",
+                  "api-reference/folios/query-create",
+                  "api-reference/folios/query-get",
+                  "api-reference/folios/errors"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Bases de Datos Gratuitas",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/v2/free-databases/introduction"
+                ]
+              },
+              {
+                "group": "Empresas del SII",
+                "pages": [
+                  "api-reference/v2/free-databases/companies-search",
+                  "api-reference/v2/free-databases/company-history",
+                  "api-reference/v2/free-databases/companies-summary",
+                  "api-reference/v2/free-databases/companies-metadata"
+                ]
+              },
+              {
+                "group": "Errores",
+                "pages": [
+                  "api-reference/v2/errors"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API Boleta de Honorarios",
+            "groups": [
+              {
+                "group": "Introducción",
+                "pages": [
+                  "api-reference/honorary/introduction"
+                ]
+              },
+              {
+                "group": "Usuarios Autorizados",
+                "pages": [
+                  "api-reference/honorary/authorized-users",
+                  "api-reference/honorary/authorized-users-sync",
+                  "api-reference/honorary/enroll",
+                  "api-reference/honorary/unenroll"
+                ]
+              }
+            ]
+          }
         ]
       }
     ]
   },
-  "navbar": {
-    "links": [{ "label": "Soporte", "href": "https://cauze.ai" }],
-    "primary": { "type": "button", "label": "Crear cuenta", "href": "https://cauze.ai/signup" }
+  "openapi": [
+    "api-reference/openapi-combined.json",
+    "api-reference/openapi-payment-requests.json",
+    "api-reference/openapi-v2.json"
+  ],
+  "topbarLinks": [
+    {
+      "name": "Soporte",
+      "url": "mailto:soporte@cauze.ai"
+    }
+  ],
+  "topbarCtaButton": {
+    "name": "Consola",
+    "url": "https://cauze.ai"
   },
-  "footer": { "socials": { "website": "https://cauze.ai" } }
+  "anchors": [
+    {
+      "name": "Guía de Usuario",
+      "icon": "book-open",
+      "url": "user-guide"
+    },
+    {
+      "name": "API Reference",
+      "icon": "code",
+      "url": "api-reference"
+    }
+  ],
+  "seo": {
+    "indexing": "navigable",
+    "metatags": {
+      "canonical": "https://docs.cauze.ai",
+      "og:site_name": "Cauze Docs",
+      "og:type": "website",
+      "og:locale": "es_CL",
+      "twitter:card": "summary_large_image",
+      "keywords": "API facturación electrónica, Chile, SII, DTE, factura electrónica, boleta electrónica, facturador de mercado, MCP, Cauze",
+      "application-name": "Cauze Docs"
+    },
+    "organization": {
+      "id": "https://cauze.ai/#organization",
+      "name": "Cauze",
+      "url": "https://cauze.ai",
+      "sameAs": [
+        "https://cauze.ai",
+        "https://cauze.ai",
+        "https://github.com/cauze-ai"
+      ]
+    }
+  },
+  "contextual": {
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude",
+      "perplexity",
+      "mcp",
+      "cursor",
+      "vscode"
+    ]
+  },
+  "search": {
+    "prompt": "Busca en la documentación de Cauze..."
+  },
+  "redirects": [
+    {
+      "source": "/webhooks",
+      "destination": "/user-guide/webhooks"
+    },
+    {
+      "source": "/webhooks/cauze",
+      "destination": "/user-guide/webhooks"
+    },
+    {
+      "source": "/documents",
+      "destination": "/api-reference/v2/documents/list"
+    },
+    {
+      "source": "/scheduled-documents",
+      "destination": "/api-reference/scheduled-documents/list"
+    },
+    {
+      "source": "/scheduled-documents/:id",
+      "destination": "/api-reference/scheduled-documents/get"
+    },
+    {
+      "source": "/api-reference/documents-batch",
+      "destination": "/api-reference/v2/documents/batch"
+    },
+    {
+      "source": "/honorary/authorized-users",
+      "destination": "/api-reference/v2/honorary/authorized-users"
+    },
+    {
+      "source": "/master-entities/:id/settlements/:path*",
+      "destination": "/api-reference/payment-requests/settlements-list"
+    },
+    {
+      "source": "/master-entities/:path*",
+      "destination": "/api-reference/v2/entities/master-entity"
+    },
+    {
+      "source": "/api/master-entities/:id/banking-info",
+      "destination": "/api-reference/payment-requests/banking-info-get"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api-reference/v2/introduction"
+    },
+    {
+      "source": "/v1/honorary/:path*",
+      "destination": "/api-reference/v2/honorary/introduction"
+    },
+    {
+      "source": "/v1/:path*",
+      "destination": "/api-reference/v2/introduction"
+    },
+    {
+      "source": "/api-reference/v2/connect/cauze-link",
+      "destination": "/api-reference/v2/connect/cauze-connect"
+    }
+  ]
 }

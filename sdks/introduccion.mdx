@@ -1,0 +1,178 @@
+---
+title: 'SDKs oficiales para Node.js y Python'
+sidebarTitle: 'SDKs (Node.js y Python)'
+description: 'SDKs oficiales de la API de facturación electrónica de Cauze: npm install cauze (Node.js y TypeScript) y pip install cauze (Python). Emite facturas al SII, links de pago, cesiones y webhooks.'
+keywords: ['sdk', 'sdk oficial', 'npm install cauze', 'pip install cauze', 'node.js', 'typescript', 'python', 'api facturación electrónica', 'cliente api', 'npm', 'pypi']
+---
+
+Cauze tiene SDKs oficiales para Node.js (TypeScript) y Python, publicados en npm y PyPI con el nombre `cauze` y con código abierto en GitHub.
+
+| Lenguaje | Paquete | Instalación | Repositorio |
+|---|---|---|---|
+| Node.js / TypeScript | [`cauze` en npm](https://www.npmjs.com/package/cauze) | `npm install cauze` | [cauze-ai/cauze-node](https://github.com/cauze-ai/cauze-node) |
+| Python | [`cauze` en PyPI](https://pypi.org/project/cauze/) | `pip install cauze` | [cauze-ai/cauze-python](https://github.com/cauze-ai/cauze-python) |
+
+Ambos SDKs cubren la API v2: emisión de documentos en lote con `Idempotency-Key` automático, links de pago (recaudación), cesiones, webhooks con verificación de firma, reintentos con backoff ante `429` y `5xx`, y errores tipados. La referencia completa de métodos está en el README de cada repositorio.
+
+## Instalación
+
+<CodeGroup>
+
+```bash Node.js
+npm install cauze
+```
+
+```bash Python
+pip install cauze
+```
+
+</CodeGroup>
+
+El SDK de Node.js funciona en Node 18 o superior (también en Bun, Deno o cualquier runtime con `fetch`) y no tiene dependencias en runtime. El de Python requiere Python 3.9 o superior e incluye un cliente síncrono (`Cauze`) y uno asíncrono (`AsyncCauze`).
+
+Guarda tu API key en la variable de entorno `CAUZE_API_KEY`: ambos clientes la leen de ahí si no se la pasas. Nunca la dejes en el código. Para obtener una, ver [Tu primera llamada en 2 minutos](/quickstart).
+
+```bash
+export CAUZE_API_KEY="tu-api-key"
+```
+
+## Emitir una factura
+
+Con una key de sandbox la emisión se simula y no va al SII; con una de producción, el código es el mismo.
+
+<CodeGroup>
+
+```ts Node.js
+import Cauze from "cauze";
+
+const cauze = new Cauze({ apiKey: process.env.CAUZE_API_KEY });
+
+const batch = await cauze.documents.createBatch(
+  {
+    documents: [
+      {
+        dte_type: { code: "33" }, // Factura electrónica
+        document_issuer: { rut: "76543210-3" }, // tu empresa
+        document_receiver: { rut: "77777777-7" }, // tu cliente
+        details: [{ item_name: "Asesoría contable octubre", quantity: 1, unit_price: 150000 }],
+      },
+    ],
+  },
+  { useDefaults: true }, // la API completa razón social, giro, dirección, fecha y forma de pago
+);
+
+// En un script puedes esperar el resultado. En producción, usa webhooks.
+const result = await cauze.documents.waitForBatch(batch.batch_id);
+for (const doc of result.documents) {
+  console.log(doc.index, doc.status, doc.document?.folio, doc.document?.pdf_url);
+}
+```
+
+```python Python
+from cauze import Cauze
+
+cauze = Cauze()  # lee CAUZE_API_KEY
+
+batch = cauze.documents.create_batch(
+    [
+        {
+            "dte_type": {"code": "33"},  # Factura electrónica
+            "document_issuer": {"rut": "76543210-3"},  # tu empresa
+            "document_receiver": {"rut": "77777777-7"},  # tu cliente
+            "details": [
+                {"item_name": "Asesoría contable octubre", "quantity": 1, "unit_price": 150000}
+            ],
+        }
+    ],
+    use_defaults=True,  # la API completa razón social, giro, dirección, fecha y forma de pago
+)
+
+# En un script puedes esperar el resultado. En producción, usa webhooks.
+result = cauze.documents.wait_for_batch(batch["batch_id"])
+for doc in result["documents"]:
+    print(doc["index"], doc["status"], (doc.get("document") or {}).get("folio"))
+```
+
+</CodeGroup>
+
+Cada llamada a `createBatch` / `create_batch` acepta hasta 500 documentos y viaja con un `Idempotency-Key`. Si no pasas uno, el SDK genera un UUID; para reintentar con seguridad desde otro proceso, usa una key tuya y estable (`idempotencyKey` en Node.js, `idempotency_key` en Python).
+
+## Otros endpoints
+
+Para endpoints de la API v2 que todavía no tienen método propio (folios, libros del SII, nómina) usa `raw` en Node.js o `request` en Python, con la misma autenticación, reintentos y errores:
+
+<CodeGroup>
+
+```ts Node.js
+const folios = await cauze.raw("GET", "/folios/", { query: { master_entity_id: "ment_4829301923847" } });
+```
+
+```python Python
+folios = cauze.request("GET", "/folios/", query={"master_entity_id": "ment_4829301923847"})
+```
+
+</CodeGroup>
+
+En Node.js, los tipos generados del OpenAPI completo están en `cauze/openapi`.
+
+## Sin SDK: la API REST directa
+
+Si prefieres no agregar una dependencia, la API es REST con JSON y cualquier cliente HTTP sirve. Lo único que necesitas es el header `Authorization: Api-Key <tu_key>`.
+
+<CodeGroup>
+
+```javascript Node.js (fetch)
+const res = await fetch("https://api.cauze.ai/v2/documents/batch/", {
+  method: "POST",
+  headers: {
+    Authorization: `Api-Key ${process.env.CAUZE_API_KEY}`,
+    "Content-Type": "application/json",
+    "Idempotency-Key": "pedido-1001",
+    "X-Use-Defaults": "true",
+  },
+  body: JSON.stringify({
+    documents: [{
+      dte_type: { code: "33" },
+      document_issuer: { rut: "76123456-7" },
+      document_receiver: { rut: "77987654-3", business_name: "Cliente SpA" },
+      details: [{ item_name: "Servicio", quantity: 1, unit_price: 100000 }],
+    }],
+  }),
+});
+console.log(res.status, await res.json());
+```
+
+```python Python (requests)
+import os, requests
+
+res = requests.post(
+    "https://api.cauze.ai/v2/documents/batch/",
+    headers={
+        "Authorization": f"Api-Key {os.environ['CAUZE_API_KEY']}",
+        "Idempotency-Key": "pedido-1001",
+        "X-Use-Defaults": "true",
+    },
+    json={
+        "documents": [{
+            "dte_type": {"code": "33"},
+            "document_issuer": {"rut": "76123456-7"},
+            "document_receiver": {"rut": "77987654-3", "business_name": "Cliente SpA"},
+            "details": [{"item_name": "Servicio", "quantity": 1, "unit_price": 100000}],
+        }]
+    },
+)
+print(res.status_code, res.json())
+```
+
+</CodeGroup>
+
+## Genera tu propio cliente
+
+La especificación OpenAPI 3.0 de la API v2 es pública: [`/api-reference/openapi-v2.json`](https://docs.cauze.ai/api-reference/openapi-v2.json). Sirve para generar un cliente en cualquier lenguaje (Java, Go, C#, PHP, Ruby) con herramientas como OpenAPI Generator.
+
+## Relacionado
+
+- [Ejemplos en GitHub](https://github.com/cauze-ai/cauze-examples), incluido un agente de IA
+- [README del SDK de Node.js](https://github.com/cauze-ai/cauze-node) y [del SDK de Python](https://github.com/cauze-ai/cauze-python)
+- [Referencia de la API v2](/api-reference/v2/introduction)
+- [Construir agentes de IA](/agentes/introduccion)

@@ -1,0 +1,62 @@
+---
+title: "Enrolar Usuario Autorizado"
+openapi: "PATCH /honorary/authorized-users/"
+description: "Enrola un usuario autorizado del SII para emitir boletas de honorarios"
+canonical: 'https://docs.cauze.ai/api-reference/v2/honorary/enroll'
+---
+
+<Warning>
+Estás viendo la **API v1 (legacy)**. Para integraciones nuevas usa la [versión v2 de esta página](/api-reference/v2/honorary/enroll).
+</Warning>
+
+## Endpoints disponibles
+
+Este endpoint está disponible en dos formatos:
+
+- **`PATCH /v1/honorary/authorized-users/`** (recomendado): El `master_entity_id` y `rut` se proporcionan en el body o query parameters
+- **`PATCH /v1/honorary/master-entities/{master_entity_id}/authorized-users/{rut}/`**: El `master_entity_id` y `rut` se proporcionan en la ruta (mantiene compatibilidad)
+
+## Qué hace
+
+Enrola un usuario autorizado del SII para emitir boletas de honorarios. El `master_entity_id` y `rut` pueden proporcionarse en el body, query parameters, o en la ruta (según el endpoint usado). Para desenrolar un usuario, usa el endpoint de [Desenrolar Usuario Autorizado](/api-reference/honorary/unenroll).
+
+### Enrolar (action="enroll" o sin action)
+
+Enrola un usuario autorizado del SII para que pueda emitir boletas de honorarios desde la cuenta del usuario para una entidad emisora específica. Al enrolar:
+
+1. Valida que el RUT esté en el **caché local** de autorizados de la entidad (poblado por [Sincronizar Usuarios Autorizados](/api-reference/honorary/authorized-users-sync), no consulta el SII en el momento)
+2. Extrae el nombre real del usuario tal como quedó registrado en la última sincronización
+3. Crea una nueva entidad con la razón social completa
+4. Asocia la entidad al usuario y a la credencial de la entidad emisora
+
+## Ejemplos de uso
+
+- Permitir que un contador emita boletas de honorarios para una empresa específica
+- Agregar un nuevo autorizador al sistema después de verificar sus permisos en el SII
+- Configurar usuarios para emisión de boletas en una entidad emisora específica
+
+## Reglas de negocio
+
+### Acción por defecto
+Este endpoint está diseñado para enrolar usuarios. Si no se especifica el parámetro `action` en el body, el sistema asume que se quiere enrolar el usuario. Para desenrolar un usuario, usa el endpoint de [Desenrolar Usuario Autorizado](/api-reference/honorary/unenroll).
+
+### Validación automática
+El RUT debe existir en el caché local de autorizados (última sincronización exitosa con el SII). Si el RUT no está en el caché, la operación falla — con dos mensajes posibles:
+- **La entidad nunca fue sincronizada**: pide sincronizar primero (ver [Sincronizar Usuarios Autorizados](/api-reference/honorary/authorized-users-sync)).
+- **La entidad sí fue sincronizada, pero el RUT no aparece** en el listado del SII: el RUT simplemente no está autorizado.
+
+### Creación de entidad automática
+Si el usuario no tiene una entidad asociada, se crea automáticamente. El nombre de la entidad se obtiene del registro del SII para garantizar exactitud. La entidad se asocia tanto al usuario como a la credencial de la entidad emisora.
+
+### Usuario ya enrolado
+Si el usuario ya está enrolado, la operación retorna un estado especial indicando que ya estaba enrolado, pero no falla. Esto permite que el frontend muestre el estado correcto sin generar errores.
+
+### Actualización del contexto
+Después del enrolamiento exitoso, el frontend debe actualizar el contexto de entidades. La nueva entidad aparecerá en el selector de empresas con su nombre real obtenido del SII.
+
+## Consideraciones importantes
+
+- Requiere credenciales SII válidas para validar la autorización
+- El nombre se obtiene directamente del SII para garantizar exactitud
+- Una vez enrolado, el usuario puede emitir boletas desde esa cuenta
+- El enrolamiento es reversible mediante el endpoint de desenrolar

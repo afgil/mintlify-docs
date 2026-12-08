@@ -1,0 +1,1054 @@
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `document_index` | Integer | Posición del documento en el arreglo `documents` (desde 0) |
+| `field` | String | Ruta del campo dentro del documento |
+| `code` | String | Tipo de aviso. Hoy siempre `"unknown_field"` |
+| `message` | String | Texto para personas; puede cambiar, no lo parsees |
+| `suggestion` | String o `null` | Campo correcto, si se reconoce el error; `null` si no hay sugerencia |
+
+Sugerencias conocidas:
+
+| Campo enviado | Campo correcto |
+|---|---|
+| `header.transfer_indicator` | `transport_data.transport_type` |
+| `export_data.export_clause` | `export_data.sale_clause_code` |
+| `export_data.destination_country` | `export_data.destination_country_code` |
+
+<Warning>
+Un aviso significa que **el dato no llegó al documento**. Por ejemplo, con `header.transfer_indicator` la guía se emite con el tipo de traslado por defecto (`"1"`, venta), y con `export_data.export_clause` la factura de exportación sale sin cláusula de venta. Revisa los `warnings` en cada respuesta y corrige tu integración.
+</Warning>
+
+### Modo estricto: `422`
+
+Las API keys con **validación estricta** reciben `422` en vez del aviso, y no se crea ningún documento del batch. El error va bajo la posición del documento (como string, desde `"0"`) y la ruta del campo; en las listas (`details`, `references`, `payments`) la posición de la línea también es una llave:
+
+```json
+{
+  "documents": {
+    "0": {
+      "header": {
+        "transfer_indicator": ["Campo desconocido. ¿Quisiste decir transport_data.transport_type?"]
+      },
+      "details": {
+        "1": {"exento": ["Campo desconocido."]}
+      }
+    }
+  }
+}
+```
+
+Es el mismo formato que el resto de los errores de validación del batch, en v1 y en v2.
+
+- Las **API keys nuevas** tienen la validación estricta activada.
+- Las **integraciones existentes** reciben primero los `warnings`, para que puedan corregir sus campos sin que se rompa la emisión. El paso a modo estricto de una API key existente se coordina con Cauze.
+- El texto del mensaje puede cambiar: usa la ruta del campo para identificar el error.
+- **API keys del flujo diferido** (prefijo `gw_`): el aviso llega en el `202` junto a `batch_id`, y con validación estricta el `422` trae el mismo objeto dentro de `errors` (`{"errors": {"documents": {...}}, "request": {...}}`).
+
+## Respuesta
+
+### Respuesta Inmediata de la API
+
+#### 201 - Documentos creados exitosamente
+- **Tipo:** Object
+- **Campos:**
+  - `batch_id` (String): Identificador único del lote
+  - `status` (String): Estado del procesamiento (`"processing"`)
+  - `total_documents` (Integer): Número total de documentos en el lote
+  - `message` (String): Mensaje descriptivo del estado
+  - `warnings` (Array, opcional): Avisos sobre campos desconocidos que se ignoraron. Ver [Validación de campos desconocidos](#validacion-de-campos-desconocidos)
+
+#### 413 - Límite excedido
+- **Descripción:** Más de 500 documentos en el array
+- **Campos:**
+  - `error` (String): Descripción del error
+  - `code` (String): Código de error
+
+#### 400 - Credenciales no activas
+- **Descripción:** La empresa emisora no tiene credenciales SII activas configuradas
+- **Campos:**
+  - `error` (String): Mensaje descriptivo indicando que no hay credenciales activas para el RUT especificado
+
+#### 422 - Error de validación
+- **Descripción:** Cuerpo malformado o fallo de validación
+- **Cuerpo malformado** (por ejemplo `documents` no es una lista): `{"error": "..."}`.
+- **Validación de documentos:** los errores van bajo `documents`, con la posición del documento como llave y la ruta del campo adentro. Ejemplo con una guía de traslado de exportación sin datos de Aduana:
+
+```json
+{
+  "documents": {
+    "0": {
+      "transport_data": {
+        "gross_weight": ["Requerido en guías de traslado de exportación (transport_type 8 o 9): el SII lo exige en Transporte/Aduana."]
+      }
+    }
+  }
+}
+```
+
+### Respuesta del Webhook
+
+Cuando un documento se emite exitosamente, Cauze envía un webhook con la siguiente estructura:
+
+**event (Obligatorio)**
+- **Tipo:** String
+- **Valor:** `"document.issued"`
+- **Descripción:** Tipo de evento del webhook
+
+**created_at (Obligatorio)**
+- **Tipo:** String (ISO 8601)
+- **Descripción:** Timestamp de cuando se generó el webhook
+
+**data (Obligatorio)**
+- **Tipo:** Object
+- **Descripción:** Datos completos del documento emitido
+
+#### Campos del objeto data
+
+**Información básica del documento:**
+- `id` (Integer): ID único del documento en Cauze
+- `folio` (String): Folio asignado por el SII
+- `date_issued` (String): Fecha de emisión (formato YYYY-MM-DD)
+- `amount_with_iva` (Number): Monto total con IVA incluido
+- `is_sandbox` (Boolean): Indica si es un documento de prueba
+
+**dte_type (Object):**
+- `code` (String): Código del tipo de documento
+- `description` (String): Descripción del tipo de documento
+
+**sender (Object):**
+- `id` (Integer): ID del emisor en Cauze
+- `name` (String): Nombre/razón social del emisor
+- `tax_id` (String): RUT del emisor (formato con puntos y guión)
+- `email` (String): Email del emisor
+
+**receiver (Object):**
+- `id` (Integer): ID del receptor en Cauze
+- `name` (String): Nombre/razón social del receptor
+- `tax_id` (String): RUT del receptor (formato con puntos y guión)
+- `email` (String): Email del receptor
+
+**header (Object):**
+- `purchase_transaction_type` (Integer): Tipo de transacción de compra
+- `sale_transaction_type` (Integer): Tipo de transacción de venta
+- `payment_method` (String): Método de pago
+- `due_date` (String): Fecha de vencimiento (formato YYYY-MM-DD)
+- `retention_type` (String): Tipo de retención (solo para boletas de honorarios)
+
+**document_issuer (Object):**
+- `rut` (String): RUT del emisor
+- `business_name` (String): Razón social
+- `business_activity` (String): Giro o actividad económica
+- `phone_number` (String): Teléfono
+- `email` (String): Email
+- `activity_code` (Integer): Código de actividad económica
+- `sii_branch_code` (String): Código de sucursal SII
+- `address` (String): Dirección
+- `district` (String): Comuna
+- `city` (String): Ciudad
+
+**document_receiver (Object):**
+- `rut` (String): RUT del receptor
+- `business_name` (String): Razón social
+- `business_activity` (String): Giro o actividad económica
+- `contact` (String): Contacto
+- `address` (String): Dirección
+- `district` (String): Comuna
+- `city` (String): Ciudad
+
+**document_total (Object):**
+- `net_amount` (Number): Monto neto (sin IVA)
+- `iva_rate` (Number): Tasa de IVA aplicada
+- `iva_amount` (Number): Monto del IVA
+- `total_amount` (Number): Monto total
+
+**details (Array):**
+Lista de productos/servicios del documento. Cada elemento contiene:
+- `item_name` (String): Nombre del producto/servicio
+- `item_description` (String): Descripción del producto/servicio
+- `quantity` (Number): Cantidad
+- `unit_price` (Number): Precio unitario neto, sin IVA. Si el documento se emitió en bruto (boletas 39/41 con `gross_unit_price`), este campo refleja el monto bruto de la línea — `gross_unit_price` es solo de entrada y no se retorna en la respuesta.
+- `item_code` (String): Código del producto/servicio
+- `item_type_code` (String): Código del tipo de ítem
+- `unit` (String): Unidad de medida
+- `discount_percent` (Number): Porcentaje de descuento
+- `other_tax` (Number): Otros impuestos
+
+**references (Array):**
+Referencias a otros documentos (solo para notas de crédito). Cada elemento contiene:
+- `dte_type_code` (String): Código del tipo de DTE de referencia
+- `reference_folio` (String): Folio del documento referenciado
+- `reference_date` (String): Fecha del documento referenciado
+- `reference_reason` (String): Razón de la referencia
+
+**Archivos generados:**
+- `pdf_file` (String): URL temporal para descargar el PDF del documento
+- `xml_file` (String): URL temporal para descargar el XML del documento
+
+**json_param (Object):**
+- **Descripción:** Campos propios del cliente que se guardan tal cual junto con el documento. Se envía dentro de cada elemento de `documents` (mismo nivel que `header`, `details`, etc.).
+- **Estructura:** Objeto JSON libre, ej. `{"external_order_id": "PED-123", "idempotency_key": "..."}`. No se valida ni se transforma.
+- **Lectura:** vuelve en el detalle (`GET /documents/{document_id}/`) y en el listado.
+- **Búsqueda:** el listado permite `json_param__<key>=<valor>` (ver [Filtrar por json_param](/api-reference/documents/list#filtrar-por-json-param-campos-personalizados)). Guarda ahí tu propio identificador (por ejemplo el `Idempotency-Key` con que creaste el batch) para reencontrar el documento aunque pierdas la respuesta de creación.
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": { "code": "33" },
+      "document_issuer": { "...": "..." },
+      "document_receiver": { "...": "..." },
+      "details": [ { "...": "..." } ],
+      "json_param": { "external_order_id": "PED-123" }
+    }
+  ]
+}
+```
+
+**additional_info (String):**
+
+<Warning>
+Este campo solo tiene efecto si tu empresa usa el **PDF propio** (PDF personalizado de Tu Pana) o emite con el **facturador de mercado**. Si tu empresa usa el PDF oficial del SII, el texto se guarda y se devuelve en la API, pero **no aparece en el PDF**.
+</Warning>
+
+- **Descripción:** Texto libre que se imprime en un recuadro **"Información adicional"** al final del PDF, justo antes del timbre. Se envía dentro de cada elemento de `documents` (mismo nivel que `header`, `details`, etc.).
+- **Largo máximo:** 1000 caracteres. Los saltos de línea (`\n`) separan líneas dentro del recuadro.
+- **No se envía al SII:** no forma parte del XML del documento, solo del PDF.
+- **Dónde aparece:** solo en el PDF propio de Tu Pana o del facturador de mercado (ver aviso arriba).
+- **Edición:** se puede cambiar mientras el documento es borrador; una vez emitido no se puede modificar.
+- **Lectura:** vuelve en la respuesta del batch, en el detalle (`GET /documents/{document_id}/`), en el listado y en los webhooks (`null` si no se envió).
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": { "code": "33" },
+      "document_issuer": { "...": "..." },
+      "document_receiver": { "...": "..." },
+      "details": [ { "...": "..." } ],
+      "additional_info": "Orden de compra N° 4500123\nPago por transferencia a la cuenta corriente 00-123-45678-09"
+    }
+  ]
+}
+```
+
+
+
+## Consideraciones Especiales por Tipo de Documento
+
+### Ejemplos de Uso por Tipo de Documento
+
+#### Factura Electrónica (DTE 33)
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": {
+        "code": "33"
+      },
+      "date_issued": "2026-10-29",
+      "document_issuer": {
+        "rut": "76.123.456-0"
+      },
+      "document_receiver": {
+        "rut": "76.543.210-3",
+        "business_name": "Cliente Demo SpA",
+        "business_activity": "Servicios informáticos",
+        "address": "Av. Providencia 1234",
+        "district": "Providencia",
+        "city": "Santiago"
+      },
+      "details": [
+        {
+          "item_name": "Servicio de consultoría",
+          "quantity": 1,
+          "unit_price": 100000
+        }
+      ]
+    }
+  ]
+}
+```
+
+Cambia `document_issuer.rut` por el RUT de tu empresa: es el `tax_id` de tu
+conexión en `GET /v2/connections/` (en sandbox, el de tu Empresa Demo). En una
+factura el receptor necesita `rut`, `business_name`, `business_activity`,
+`address`, `district` y `city`. Con una API key sandbox no se valida el dígito
+verificador de los RUT, porque el documento no llega al SII.
+
+
+
+#### Factura de Compra (DTE 46)
+
+La empresa compradora emite la factura a nombre del proveedor y retiene el IVA.
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": {
+        "code": "46"
+      },
+      "date_issued": "2024-01-15",
+      "document_issuer": {
+        "rut": "76.123.456-0",
+        "business_name": "Mi Empresa SpA"
+      },
+      "document_receiver": {
+        "rut": "76.543.210-3",
+        "business_name": "Proveedor SpA"
+      },
+      "header": {
+        "purchase_transaction_type": 1,
+        "payment_method": "2",
+        "vat_withheld": true
+      },
+      "details": [
+        {
+          "item_name": "Equipo de Oficina",
+          "quantity": 2,
+          "unit_price": 50000
+        }
+      ]
+    }
+  ]
+}
+```
+
+
+
+#### Guía de Despacho de venta (DTE 52)
+
+Guía que acompaña una venta, despachada por el emisor a una bodega del cliente distinta de su dirección. Las líneas son afectas: la guía lleva IVA.
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": {
+        "code": "52"
+      },
+      "date_issued": "2026-09-15",
+      "document_issuer": {
+        "rut": "76.123.456-0"
+      },
+      "document_receiver": {
+        "rut": "76.543.210-3",
+        "business_name": "Cliente Importante Ltda"
+      },
+      "transport_data": {
+        "transport_type": "1",
+        "dispatch_type": "2",
+        "transport_rut": "76234567-6",
+        "transport_plate": "ABCD12",
+        "trailer_plate": "JK1234",
+        "driver_rut": "12345678-5",
+        "driver_name": "Juan Pérez",
+        "departure_date": "2026-11-02",
+        "departure_time": "08:30",
+        "arrival_date": "2026-11-02",
+        "destination_address": "Camino Lo Boza 120, Bodega 4",
+        "destination_district": "Pudahuel",
+        "destination_city": "Santiago"
+      },
+      "details": [
+        {
+          "item_name": "Pastillas de freno",
+          "quantity": 40,
+          "unit": "UN",
+          "unit_price": 12500
+        },
+        {
+          "item_name": "Discos de freno",
+          "quantity": 10,
+          "unit": "UN",
+          "unit_price": 38000
+        }
+      ]
+    }
+  ]
+}
+```
+
+#### Guía de Despacho de traslado para exportación (DTE 52)
+
+Traslado de mercadería de exportación desde la fábrica al aeropuerto. La venta va en la factura de exportación; la guía declara el tipo de traslado `"8"`, los datos de Aduana, el valor de la carga como línea exenta y el DUS como referencia.
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": {
+        "code": "52"
+      },
+      "date_issued": "2026-09-15",
+      "document_issuer": {
+        "rut": "76.123.456-0"
+      },
+      "document_receiver": {
+        "rut": "76123456-0",
+        "business_name": "Agencia de Aduanas Ejemplo Ltda"
+      },
+      "transport_data": {
+        "transport_type": "8",
+        "dispatch_type": "3",
+        "transfer_issuer_code": "1",
+        "transport_rut": "76234567-6",
+        "transport_plate": "PJRL69",
+        "driver_rut": "12345678-5",
+        "driver_name": "Juan Pérez",
+        "destination_address": "Aeropuerto Arturo Merino Benitez",
+        "destination_district": "Pudahuel",
+        "destination_city": "Santiago",
+        "departure_port_code": "992",
+        "arrival_port_code": "134",
+        "gross_weight": "1414.00",
+        "gross_weight_unit_code": "6",
+        "total_packages": 3,
+        "package_type_code": "22"
+      },
+      "details": [
+        {
+          "item_name": "Balatas de freno",
+          "item_description": "Partida arancelaria 6813.81.00",
+          "quantity": 3,
+          "unit_price": 1350000,
+          "is_exempt": true
+        }
+      ],
+      "references": [
+        {
+          "dte_type_code": "807",
+          "reference_folio": "13717477-4",
+          "reference_date": "2026-09-15",
+          "reference_reason": "DUS 13717477-4"
+        }
+      ]
+    }
+  ]
+}
+```
+
+La guía queda con `exempt_amount` 4.050.000, IVA 0 y total 4.050.000.
+
+#### Factura de Exportación (DTE 110)
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": {
+        "code": "110"
+      },
+      "date_issued": "2024-01-15",
+      "document_issuer": {
+        "rut": "76.123.456-0",
+        "business_name": "Exportadora SpA"
+      },
+      "document_receiver": {
+        "rut": "99999999-9",
+        "business_name": "Importador Internacional Inc",
+        "address": "123 Main Street",
+        "city": "New York"
+      },
+      "header": {
+        "sale_transaction_type": 1,
+        "currency": "USD"
+      },
+      "export_data": {
+        "destination_country_code": "225",
+        "currency_code": "13",
+        "sale_mode_code": "1",
+        "sale_clause_code": "5",
+        "export_payment_method_code": "11",
+        "exchange_rate": "965.40"
+      },
+      "details": [
+        {
+          "item_name": "Producto Exportado",
+          "quantity": 100,
+          "unit_price": 50
+        }
+      ]
+    }
+  ]
+}
+```
+
+
+
+#### Nota de Crédito (DTE 61)
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": {
+        "code": "61"
+      },
+      "date_issued": "2024-01-16",
+      "document_issuer": {
+        "rut": "76.123.456-0",
+        "business_name": "Mi Empresa SpA"
+      },
+      "document_receiver": {
+        "rut": "76.543.210-3",
+        "business_name": "Cliente Importante Ltda"
+      },
+      "references": [
+        {
+          "dte_type_code": "33",
+          "reference_folio": 12345,
+          "reference_date": "2024-01-15",
+          "reference_reason": "Corrección de precio"
+        }
+      ],
+      "details": [
+        {
+          "item_name": "Ajuste por Corrección",
+          "quantity": -1,
+          "unit_price": 5000
+        }
+      ]
+    }
+  ]
+}
+```
+
+#### Liquidación-Factura (DTE 43)
+
+El mandatario liquida al mandante dos facturas afectas, una exenta y la reversa de una liquidación anterior, y le descuenta una comisión y un flete.
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": { "code": "43" },
+      "date_issued": "2026-11-20",
+      "document_issuer": {
+        "rut": "76.123.456-0"
+      },
+      "document_receiver": {
+        "rut": "76.543.210-3",
+        "business_name": "Mandante Demo SpA",
+        "business_activity": "Venta de productos agrícolas",
+        "address": "Av. Providencia 1234",
+        "district": "Providencia",
+        "city": "Santiago"
+      },
+      "details": [
+        { "item_name": "Factura 1001", "settled_document_type": "33", "quantity": 1, "unit_price": 1000000 },
+        { "item_name": "Factura 1002", "settled_document_type": "33", "quantity": 1, "unit_price": 500000 },
+        { "item_name": "Factura exenta 88", "settled_document_type": "34", "quantity": 1, "unit_price": 200000, "is_exempt": true },
+        { "item_name": "Reversa liquidación 7", "settled_document_type": "43", "quantity": 1, "unit_price": -100000 }
+      ],
+      "commissions": [
+        { "type": "commission", "description": "Comisión 5%", "net_amount": 70000 },
+        { "type": "other", "description": "Flete", "exempt_amount": 15000 }
+      ]
+    }
+  ]
+}
+```
+
+| Total | Monto |
+|---|---|
+| `net_amount` (1.000.000 + 500.000 - 100.000) | 1.400.000 |
+| `iva_amount` (19% del neto) | 266.000 |
+| `exempt_amount` | 200.000 |
+| `total_amount` | 1.866.000 |
+| `commission_amount` (70.000 + IVA 13.300 + 15.000) | 98.300 |
+| A pagar al mandante (`MntTotal` del DTE) | 1.767.700 |
+
+Cada línea lleva `quantity: 1` y en `unit_price` el monto del documento liquidado; con otra cantidad la API responde `422`. `commissions` y `settled_document_type` sólo se aceptan en el tipo `43`.
+
+#### Boleta de Honorarios por usuario autorizado (DTE 80)
+
+El emisor de la boleta es `document_issuer.rut`, pero la emite un **usuario autorizado** por el SII (dueño de una credencial `sii_company`). `header.authorized_user_rut` indica cuál credencial usar cuando hay varias accesibles.
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": {
+        "code": "80"
+      },
+      "document_issuer": {
+        "rut": "76543210-3"
+      },
+      "document_receiver": {
+        "rut": "76.123.456-0"
+      },
+      "header": {
+        "retention_type": "RETRECEPTOR",
+        "authorized_user_rut": "19615893-6"
+      },
+      "details": [
+        {
+          "item_name": "Asesoría profesional",
+          "quantity": 1,
+          "unit_price": 50000
+        }
+      ]
+    }
+  ]
+}
+```
+
+#### Boleta de Honorarios de Terceros (DTE 90)
+
+Ejemplo mínimo con **header `X-Use-Defaults: true`**: con solo RUT en emisor y receptor el backend completa `business_name` y el resto si existen en Cauze; usa fecha actual si se omite `date_issued`.
+
+```json
+{
+  "documents": [
+    {
+      "dte_type": {
+        "code": "90"
+      },
+      "document_issuer": {
+        "rut": "76543210-3"
+      },
+      "document_receiver": {
+        "rut": "76.123.456-0"
+      },
+      "header": {
+        "retention_type": "RETRECEPTOR"
+      },
+      "details": [
+        {
+          "item_name": "Servicio de reparto de pedidos",
+          "quantity": 1,
+          "unit_price": 15000
+        }
+      ]
+    }
+  ]
+}
+```
+
+## Factura de Compra (DTE 46)
+
+La emite el comprador en lugar del proveedor: `document_issuer` es la empresa que compra y emite el documento, y `document_receiver` es el proveedor.
+
+### Campos del header
+
+| Campo | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `purchase_transaction_type` | String o Integer | No | Tipo de transacción de compra (`TpoTranCompra` del DTE). Ver la tabla siguiente |
+| `payment_method` | String | No | Forma de pago: `"1"` contado, `"2"` crédito, `"3"` sin costo |
+| `due_date` | String `YYYY-MM-DD` | No | Fecha de vencimiento |
+| `vat_withheld` | Boolean | No (por defecto `false`) | `true` cuando el comprador retiene el IVA. Ver [Retención de IVA](#retencion-de-iva-dte-46) |
+
+### Tipo de transacción de compra (`purchase_transaction_type`)
+
+Valores del Formato DTE del SII:
+
+| Código | Tipo de transacción |
+|---|---|
+| `1` | Compras del giro |
+| `2` | Supermercados y similares |
+| `3` | Adquisición o construcción de bienes inmuebles |
+| `4` | Activo fijo |
+| `5` | Compra con IVA de uso común o no recuperable |
+
+<a id="retencion-de-iva-dte-46"></a>
+
+### Retención de IVA (`vat_withheld`)
+
+| `vat_withheld` | `iva_amount` | `total_amount` |
+|---|---|---|
+| `true` | 19% del neto, retenido por el comprador | Igual al neto |
+| `false` | `0` | Igual al neto |
+
+Una nota de crédito o de débito que referencia (`references[]` con `dte_type_code` `"46"` y `reference_folio`) una factura de compra del mismo emisor emitida en Cauze hereda el `vat_withheld` de esa factura, aunque el request envíe otro valor. Así la nota mantiene la retención del documento original, como exige el SII.
+
+
+## Guía de Despacho (DTE 52)
+
+<a id="guia-de-despacho-dte-52-transport-data"></a>
+
+### Campos de `transport_data`
+
+Todos los campos son opcionales salvo lo que se indica. Los mismos campos se aceptan en `POST /v1/documents/batch/` y en `POST /v2/documents/batch/`. La columna **Res. 154** marca lo que pasa a ser obligatorio en la guía el **1 de noviembre de 2026** (ver [Resolución 154](#resolucion-154-dte-52)).
+
+| Campo | Tipo | Obligatorio | Res. 154 | Validación | Campo del DTE |
+|---|---|---|---|---|---|
+| `transport_type` | String `"1"`–`"9"` | No (por defecto `"1"`) | Obligatorio | Tabla de tipos de traslado | `IdDoc/IndTraslado` |
+| `dispatch_type` | String `"1"`–`"3"` | No (si no se envía, se emite `3`) | — | No se permite con `transport_type` `"5"` | `IdDoc/TipoDespacho` |
+| `transport_rut` | String | No | Obligatorio (o `transport_unknown_reason`) | Si el dígito verificador es inválido se emite igual y la respuesta trae un aviso `invalid_rut` | `Transporte/RUTTrans` |
+| `transport_plate` | String | No | Obligatorio (o `transport_unknown_reason`) | Se normaliza a mayúsculas sin guion ni espacios; máximo 8 caracteres | `Transporte/Patente` |
+| `driver_rut` | String | Con `driver_name` | Obligatorio (o `transport_unknown_reason`) | Si el dígito verificador es inválido se emite igual y la respuesta trae un aviso `invalid_rut` | `Transporte/Chofer/RUTChofer` |
+| `driver_name` | String | Con `driver_rut` | Obligatorio (o `transport_unknown_reason`) | Se trunca a 30 caracteres en el DTE | `Transporte/Chofer/NombreChofer` |
+| `destination_address` | String | No | Obligatoria (vale la dirección del receptor) | Máximo 70 caracteres | `Transporte/DirDest` |
+| `destination_district` | String | No | Obligatoria (vale la comuna del receptor) | Máximo 20 caracteres | `Transporte/CmnaDest` |
+| `destination_city` | String | No | — | Máximo 20 caracteres | `Transporte/CiudadDest` |
+| `transfer_issuer_code` | String `"1"`–`"4"` | Con traslado `"8"`/`"9"` (facturador de mercado) | — | Ver [Emisor del traslado](#emisor-del-traslado-transfer-issuer-code). Sólo con `transport_type` `"8"` o `"9"` | `Emisor/GuiaExport/CdgTraslado` |
+| `authorization_resolution_number` | Integer | Con `transfer_issuer_code` `"4"` | — | Mayor a 0; no se permite con otro código | `Emisor/GuiaExport/FolioAut` |
+| `authorization_resolution_date` | String `YYYY-MM-DD` | Con `transfer_issuer_code` `"4"` | — | No se permite con otro código | `Emisor/GuiaExport/FchAut` |
+| `departure_port_code` | String | Con traslado `"8"`/`"9"` (facturador de mercado) | — | Código o nombre exacto de la tabla de puertos de Aduana | `Aduana/CodPtoEmbarque` |
+| `arrival_port_code` | String | Con traslado `"8"`/`"9"` (facturador de mercado) | — | Código o nombre exacto de la tabla de puertos de Aduana | `Aduana/CodPtoDesemb` |
+| `gross_weight` | String decimal | Con traslado `"8"`/`"9"` (facturador de mercado) | — | Mayor a 0, hasta 2 decimales | `Aduana/PesoBruto` |
+| `gross_weight_unit_code` | String | Con traslado `"8"`/`"9"` (facturador de mercado) | — | Tabla de unidades de medida de Aduana | `Aduana/CodUnidPesoBruto` |
+| `total_packages` | Integer | No | — | Mayor a 0 | `Aduana/TotBultos` |
+| `package_type_code` | String | Si se envía `total_packages` | — | Tabla de tipos de bulto de Aduana | `Aduana/TipoBultos/CodTpoBultos` |
+| `trailer_plate` | String | No | Aviso si hay patente y no viene carro (`res154_trailer_plate`, nunca `422`) | Igual que `transport_plate`: mayúsculas, sin guion ni espacios, máximo 8 | `Transporte/PatenteCarro` |
+| `departure_date` | String `YYYY-MM-DD` | No | Obligatoria | Fecha válida | `Transporte/FchSalida` |
+| `departure_time` | String `HH:MM` | No | Obligatoria | También se acepta `HH:MM:SS` | `Transporte/HraSalida` |
+| `arrival_date` | String `YYYY-MM-DD` | No | — | No puede ser anterior a `departure_date` | `Transporte/FchLlegada` |
+| `transfer_reason` | String | No | Obligatorio si un traslado que no es venta omite `unit_price` | Máximo 200 caracteres | Texto en el detalle |
+| `transport_unknown_reason` | String | No | Reemplaza patente, transportista y chofer cuando no se conocen | Máximo 100 caracteres | Texto en el detalle |
+| `timber_enabled`, `comuna_rol`, `manzana_rol`, `predio_rol`, `geo_ref_system`, `latitude`, `longitude`, `conaf_plan_code` | — | No | — | Sin cambios | `ManejoMadera` (CONAF) |
+| `destination_commune_role`, `destination_block_role`, `destination_property_role` | String numérico (1 a 6 dígitos) | No | Obligatorios con `timber_enabled` (facturador de mercado) | Sólo con `timber_enabled` | `ManejoMadera/ComunaRolDestino`, `MnzRolDestino`, `PrdRolDestino` |
+| `work_execution_notice`, `destination_latitude`, `destination_longitude` | String | No | — | Máximo 40 / 30 / 30 caracteres. Sólo con `timber_enabled` | `ManejoMadera/AvisoEjecucionFaena`, `LatitudDestinoMadera`, `LongitudDestinoMadera` |
+
+Los campos de transporte y destino también se aceptan en otros tipos de documento; los de Aduana y el emisor del traslado, sólo con `transport_type` `"8"` o `"9"`.
+
+### Tipo de traslado (`transport_type`)
+
+| Código | Tipo de traslado | Código | Tipo de traslado |
+|---|---|---|---|
+| `"1"` | Operación constituye venta | `"6"` | Otros traslados no venta |
+| `"2"` | Ventas por efectuar | `"7"` | Devolución de mercaderías |
+| `"3"` | Consignaciones | `"8"` | Traslado para exportación (no venta) |
+| `"4"` | Entrega gratuita | `"9"` | Venta para exportación |
+| `"5"` | Traslados internos | | |
+
+### Tipo de despacho (`dispatch_type`)
+
+| Código | Tipo de despacho |
+|---|---|
+| `"1"` | Por cuenta del receptor (el cliente retira) |
+| `"2"` | Por cuenta del emisor, a instalaciones del cliente |
+| `"3"` | Por cuenta del emisor, a otras instalaciones |
+
+### Datos de Aduana (traslados `"8"` y `"9"`)
+
+- El SII los exige en guías con tipo de traslado 8 y 9: con el **facturador de mercado**, `transfer_issuer_code`, `departure_port_code`, `arrival_port_code`, `gross_weight` y `gross_weight_unit_code` son obligatorios.
+- Mismos nombres que en `export_data` de la factura de exportación, para usar las mismas llaves en la guía y en la factura.
+- Los puertos aceptan el **código o el nombre exacto** de la tabla de Aduana del SII (`"992"` o `"AEROP.A.M.BENITEZ"`, indistintamente). Ejemplos: `"906"` = SAN ANTONIO, `"905"` = VALPARAISO, `"992"` = AEROP.A.M.BENITEZ, `"134"` = NEW YORK, `"292"` = SANTOS.
+- `gross_weight_unit_code` usa la tabla de unidades de Aduana (ej: `"6"` = KN). `package_type_code` usa la tabla de tipos de bulto (ej: `"22"` = CAJA DE CARTON).
+- **Tablas completas de puertos, unidades y tipos de bulto:** [Códigos de transporte y Aduana](/user-guide/transport-codes).
+
+  Ejemplo:
+
+  ```json
+  "transport_data": {
+    "transport_type": "8",
+    "transfer_issuer_code": "1",
+    "departure_port_code": "AEROP.A.M.BENITEZ",
+    "arrival_port_code": "134",
+    "gross_weight": "1414.00",
+    "gross_weight_unit_code": "6",
+    "total_packages": 3,
+    "package_type_code": "22"
+  }
+  ```
+
+### Emisor del traslado (`transfer_issuer_code`)
+
+En guías de traslado 8 y 9 el SII exige indicar en qué calidad se emite la guía (`Emisor/GuiaExport/CdgTraslado`). Sin este dato el SII acepta la guía con reparo (HED-2-804), por eso con el facturador de mercado es obligatorio.
+
+| Código | Emisor del traslado |
+|---|---|
+| `"1"` | Exportador |
+| `"2"` | Agente de Aduana |
+| `"3"` | Vendedor |
+| `"4"` | Contribuyente autorizado expresamente por el SII: requiere `authorization_resolution_number` y `authorization_resolution_date` |
+
+### Resolución 154 (DTE 52)
+
+<a id="resolucion-154-dte-52"></a>
+
+La [Resolución Exenta SII N°154 de 2025](https://www.sii.cl/normativa_legislacion/resoluciones/2025/reso154.pdf), prorrogada por la Resolución Exenta N°52 de 2026, fija el contenido mínimo de la guía de despacho y rige desde el **1 de noviembre de 2026**. La API aplica las mismas reglas en v1 y v2:
+
+- **Hasta el 31 de octubre de 2026:** la guía se acepta igual y la respuesta del batch trae un aviso por cada dato faltante en `warnings`, con `document_index`, `field`, `code` (`res154_*`), `message` y `suggestion`. Los avisos también aparecen en el borrador y en la vista previa de la plataforma.
+- **Desde el 1 de noviembre de 2026:** los mismos datos faltantes responden `422` con el campo bajo `documents` → posición → `transport_data` o `details[]`, y la guía no se crea. El único aviso que nunca pasa a `422` es `res154_trailer_plate`. La fecha y hora de salida (`departure_date`, `departure_time`) no se rechazan: si no vienen, se completan con la fecha de emisión y la hora de Chile.
+
+| Código del aviso | Qué falta | Cómo resolverlo |
+|---|---|---|
+| `res154_transfer_type` | `transport_type` | Informar el tipo de traslado `"1"`–`"9"` |
+| `res154_carrier` | `transport_plate`, `transport_rut` o `driver_rut` + `driver_name` | Informarlos, o declarar en `transport_unknown_reason` por qué no se conocen |
+| `res154_destination` | Dirección o comuna de destino | `destination_address` + `destination_district`, o la dirección y comuna del receptor en `document_receiver` |
+| `res154_unit` | `details[].unit` | Unidad de medida en cada línea (`UN`, `KG`, `M3`, ...) |
+| `res154_transfer_reason` | Precio unitario | En un traslado que constituye venta (`"1"`, `"9"`) cada línea lleva `unit_price`; en los demás se puede omitir si viene `transfer_reason` |
+| `res154_trailer_plate` | `trailer_plate` | Sólo aviso: si el vehículo lleva carro o remolque, informar su patente |
+| `res75_timber_destination` | Rol predial de destino de la madera | `destination_commune_role`, `destination_block_role` y `destination_property_role` (sólo con `timber_enabled`, facturador de mercado) |
+
+Ejemplo de aviso (misma forma en v1 y v2):
+
+```json
+{
+  "warnings": [
+    {
+      "document_index": 0,
+      "field": "details[0].unit",
+      "code": "res154_unit",
+      "message": "La unidad de medida es obligatoria en cada línea de la guía.",
+      "suggestion": "Informe details[].unit (por ejemplo UN, KG, M3)."
+    }
+  ]
+}
+```
+
+#### Origen efectivo del traslado
+
+La resolución exige el **origen efectivo** de las mercaderías. La guía toma como origen la dirección del emisor (`document_issuer.address`, `district`, `city`). Puedes usar cualquier dirección de la empresa **registrada en el SII** (casa matriz o sucursal): Cauze las sincroniza al perfil de la empresa con su código de sucursal, y al coincidir el texto de `document_issuer.address` con una de ellas la guía sale con ese código en `Emisor/CdgSIISucur`. Usa exactamente el mismo texto que figura en el perfil de la empresa. Si la bodega no está registrada en el SII, regístrala primero allí; las direcciones no se administran por la API.
+
+#### Anulación de una guía
+
+Si cambia lo informado (cantidad, destino, transporte), la resolución pide **emitir una guía nueva que referencie a la anterior** (`references[]` con `dte_type_code` `"52"`) y registrar la original como anulada. La anulación se registra con el endpoint de estados del documento:
+
+```bash
+curl -X POST "https://api.cauze.ai/v2/documents/{document_id}/states/" \
+  -H "Authorization: Api-Key TU_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"event_code": "ANNULLED", "reason": "Reemplazada por guía folio 1051: cambió la cantidad de bultos"}'
+```
+
+Respuesta `200`:
+
+```json
+{
+  "success": true,
+  "annulment": {
+    "annulled": true,
+    "already_annulled": false,
+    "registry": "delivery_note_book",
+    "registry_note": "La guía queda como anulada en el Libro de Guías de Despacho del período."
+  }
+}
+```
+
+- Sólo el emisor puede anular (`403`), sólo guías (DTE 52) emitidas con folio y siempre con `reason` (`400` con `code` `annulment_only_for_delivery_notes`, `annulment_only_for_issued_delivery_notes` o `annulment_reason_required`).
+- `registry` indica dónde queda el registro mientras el SII no habilite el Registro de Guías: `delivery_note_book` (Libro de Guías, facturador de mercado) o `portal_follow_up` (facturador gratuito del SII: además hay que anotarla en "Seguimiento del documento" del portal).
+- Anular dos veces responde `200` con `already_annulled: true`. El mismo endpoint existe en v1 (`POST /v1/documents/{document_id}/states/`).
+
+### Líneas exentas (`details[].is_exempt`)
+
+- `is_exempt: true` marca la línea como no afecta o exenta (`IndExe = 1` en el DTE).
+- Las líneas exentas suman a `document_total.exempt_amount` y no generan IVA; las afectas suman al neto y llevan IVA 19%. `total_amount = net_amount + iva_amount + exempt_amount`.
+- Para una guía toda exenta, marca todas las líneas. No hay marca a nivel de documento.
+- Con el facturador de mercado se acepta en cualquier tipo de documento; en la liquidación-factura (43) marca un documento liquidado exento. Con el facturador gratuito del SII la API responde `422`.
+
+### Facturador gratuito del SII (MiPyme)
+
+| Campo | Facturador de mercado | Facturador gratuito |
+|---|---|---|
+| `transport_type` (incluidos `"8"` y `"9"`) | ✅ | ✅ |
+| `transport_rut`, `transport_plate`, `driver_rut`, `driver_name`, madera (origen) | ✅ | ✅ |
+| `trailer_plate`, `departure_date`, `departure_time`, `arrival_date`, `transfer_reason`, `transport_unknown_reason` | ✅ (tags del DTE o texto en el detalle) | ✅ (texto en la primera línea del detalle) |
+| `destination_commune_role`, `destination_block_role`, `destination_property_role`, `work_execution_notice`, `destination_latitude`, `destination_longitude` | ✅ | ❌ `422` |
+| `dispatch_type` | ✅ | ✅ (texto en la primera línea del detalle) |
+| `destination_address`, `destination_district`, `destination_city` | ✅ | ✅ (texto en la primera línea del detalle) |
+| Datos de Aduana | ✅ (obligatorios con `"8"`/`"9"`) | ❌ `422` (no se exigen con `"8"`/`"9"`) |
+| `details[].is_exempt` | ✅ | ❌ `422` |
+
+El mensaje de error indica que el campo está *"no disponible para emisores del facturador gratuito del SII"*. Lo que va como texto se escribe al inicio de la descripción de la primera línea, por ejemplo: `Destino: Camino Lo Boza 120, Pudahuel, Santiago. Despacho: Por cuenta del emisor a instalaciones del cliente. Salida: 02-11-2026 08:30.`
+
+<Warning>
+En el facturador gratuito del SII **una guía con precios siempre lleva IVA 19%**: el formulario del SII no permite líneas exentas. Para un traslado de exportación con valor sin IVA, el emisor necesita el facturador de mercado.
+</Warning>
+
+### Errores de validación (422)
+
+La guía se valida al recibir el batch, antes de emitir, para no quemar folios con rechazos del SII. Cada error indica el documento y la ruta del campo:
+
+| Caso | Respuesta |
+|---|---|
+| `transport_type` fuera de `"1"`–`"9"` o `dispatch_type` fuera de `"1"`–`"3"` | `422` con las opciones válidas |
+| `dispatch_type` con `transport_type` `"5"` | `422` |
+| Sólo `driver_rut` o sólo `driver_name` | `422`: se envían los dos o ninguno |
+| `destination_address` > 70, `destination_district` > 20 o `destination_city` > 20 caracteres | `422` |
+| Datos de Aduana con un `transport_type` distinto de `"8"`/`"9"` | `422` |
+| Traslado `"8"`/`"9"` sin puertos, peso bruto o unidad (facturador de mercado) | `422` |
+| Puerto, unidad o tipo de bulto fuera de la tabla de Aduana | `422` |
+| `gross_weight` o `total_packages` menor o igual a 0 | `422` |
+| `total_packages` sin `package_type_code` | `422` |
+| Aduana, destino de la madera o `is_exempt` con emisor del facturador gratuito | `422`: no disponible para emisores del facturador gratuito del SII |
+| `trailer_plate` de más de 8 caracteres (sin guion ni espacios) | `422` |
+| `arrival_date` anterior a `departure_date` | `422` |
+| `transfer_reason` > 200 o `transport_unknown_reason` > 100 caracteres | `422` |
+| Rol predial de destino de la madera con otra cosa que 1 a 6 dígitos | `422` |
+| **Desde el 1 de noviembre de 2026:** falta tipo de traslado, patente/transportista/chofer (sin `transport_unknown_reason`), destino, `details[].unit`, precio en una venta o rol predial de destino con madera | `422` (hasta esa fecha, aviso `res154_*`) |
+
+Ejemplo de respuesta v1 (el error va en la posición del documento dentro de `documents`):
+
+```json
+{
+  "documents": [
+    {
+      "transport_data": {
+        "dispatch_type": ["Valor inválido. Opciones: 1, 2, 3."]
+      }
+    }
+  ]
+}
+```
+
+En v2 el error usa el formato de [errores v2](/api-reference/v2/errors) con `type` `validation_error`.
+
+### Respuesta
+
+`GET /v1/documents/{id}` y `GET /v2/documents/{id}/` devuelven `transport_data` con todos los campos anteriores, `details[].is_exempt` y `document_total.exempt_amount`.
+
+
+## Factura de Exportación (DTE 110)
+
+### Campos obligatorios de `export_data`
+
+| Campo | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `destination_country_code` | String | Sí | Destino final de la mercadería (`CodPaisDestin`). **No es código ISO 3166-1**: es el código de país del SII (ej: `"225"` = U.S.A., `"220"` = Brasil, `"224"` = Argentina). Ver [Países de exportación](/user-guide/export-countries) para la tabla completa. Si el receptor está en otro país, ver "País y nacionalidad del receptor" más abajo |
+| `currency_code` | String | Sí | Código de moneda del SII (ej: `"13"` = Dólar USA). No es ISO 4217 |
+| `sale_mode_code` | String | Sí | Código de modalidad de venta del SII (no una cláusula Incoterm). Ver [Modalidades de venta de exportación](/user-guide/export-sale-modes) para la tabla completa |
+
+### País y nacionalidad del receptor
+
+El DTE de exportación declara tres países distintos. Normalmente son el mismo y basta con `destination_country_code`. Cuando no coinciden (por ejemplo, el comprador es una distribuidora en Holanda y la carga va directo a Alemania), se informan por separado:
+
+| Campo | Tag del DTE | Si no se envía |
+|---|---|---|
+| `destination_country_code` | `Aduana/CodPaisDestin` | Obligatorio |
+| `receiver_country_code` | `Aduana/CodPaisRecep` | Se usa `destination_country_code` |
+| `receiver_nationality_code` | `Receptor/Extranjero/Nacionalidad` | Se usa `receiver_country_code` y, si tampoco viene, `destination_country_code` |
+
+Los tres usan los códigos de país del SII ([Países de exportación](/user-guide/export-countries)). Un código fuera de la tabla devuelve `400`.
+
+```json
+"export_data": {
+  "destination_country_code": "563",
+  "receiver_country_code": "515",
+  "currency_code": "142",
+  "sale_mode_code": "1"
+}
+```
+
+En este ejemplo la carga va a Alemania (`563`), el comprador está en Holanda (`515`) y su nacionalidad también queda como Holanda, porque no se envió `receiver_nationality_code`.
+
+### Cláusula de venta (Incoterm)
+
+- **`sale_clause_code`** (String, Opcional):
+  - Es el **Incoterm** de la operación (`CodClauVenta` del DTE): FOB, EXW, CIF, etc.
+  - **No confundir con `sale_mode_code`**: ése es la *modalidad* de venta (a firme, en consignación...). Son dos campos distintos del DTE.
+  - Se acepta el código o el nombre: `"5"` y `"FOB"` son equivalentes.
+
+  | Código | Cláusula | Código | Cláusula |
+  |---|---|---|---|
+  | `"1"` | CIF | `"8"` | OTROS |
+  | `"2"` | CFR | `"9"` | DDP |
+  | `"3"` | EXW | `"10"` | FCA |
+  | `"4"` | FAS | `"11"` | CPT |
+  | `"5"` | FOB | `"12"` | CIP |
+  | `"6"` | S/CL | `"17"` | DAT |
+  | | | `"18"` | DAP |
+
+  Ejemplo, pasar de Ex Works a FOB:
+
+  ```json
+  "export_data": {
+    "destination_country_code": "225",
+    "currency_code": "13",
+    "sale_mode_code": "1",
+    "sale_clause_code": "FOB"
+  }
+  ```
+
+### Forma de pago de exportación
+
+- **`export_payment_method_code`** (String, Opcional, por defecto `"21"`):
+  - Es la **forma de pago** de la operación de exportación (`FmaPagExp` del DTE).
+  - **`header.payment_method` no aplica a exportación**: el DTE de exportación no lleva la forma de pago nacional (contado / crédito), así que ese campo se ignora en los tipos 110, 111 y 112.
+  - Se acepta el código o el nombre: `"11"` y `"ACRED"` son equivalentes.
+
+  | Código | Forma de pago | Código | Forma de pago |
+  |---|---|---|---|
+  | `"1"` | COB1 | `"32"` | ANTICIPO |
+  | `"2"` | COBRANZA | `"50"` | ANT/COB |
+  | `"11"` | ACRED | `"60"` | ANT/CRED |
+  | `"12"` | CBOF | `"80"` | S/PAGO/COB |
+  | `"21"` | S/PAGO | | |
+
+  - Sin el campo el documento sale como **sin pago** (`"21"`): el SII exige entonces que el total en pesos (`MntTotOtrMnda`) vaya en cero.
+  - Con **ANTICIPO** (`"32"`) el DTE declara como fecha de pago la fecha de emisión.
+  - La forma de pago se muestra en el PDF, en el recuadro de exportación.
+
+### Campos del header
+
+| Campo | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `sale_transaction_type` | Integer | Sí | `1`: operación constituye venta (venta normal). `2`: ventas por acto o contrato (contratos especiales). `3`: boleto de pasaje (agencias de viajes) |
+| `currency` | String | Sí | `"USD"`: dólares americanos. `"EUR"`: euros. `"CLP"`: pesos chilenos. `"UF"`: Unidades de Fomento |
+
+### Receptor extranjero
+- **RUT**: Puede usar identificadores especiales como `99999999-9` para extranjeros
+- **Dirección**: Dirección completa en el extranjero
+- **País**: `document_receiver` no lleva país. Los países van en `export_data`: `destination_country_code` (destino) y, si son distintos, `receiver_country_code` y `receiver_nationality_code`
+
+### Precios y cálculos
+- **FOB (Free on Board)**: Los precios deben incluir costos hasta la entrega al transportista
+- **Moneda**: Debe coincidir con `header.currency`
+- **Sin IVA**: Las exportaciones están exentas de IVA chileno
+
+### Requisitos legales
+- **Registro de exportación**: Debe estar registrado en el sistema aduanero
+- **Certificado de origen**: Puede requerirse según acuerdos comerciales
+- **Documentos aduaneros**: Factura comercial, certificado de origen, etc.
+
+
+## Boletas de Honorarios (DTE 80 y 90)
+
+### Campos del header
+
+| Campo | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `retention_type` | String | No (por defecto `"RETRECEPTOR"`) | `"RETRECEPTOR"`: retiene y entera el impuesto quien paga la boleta. `"RETCONTRIBUYENTE"`: retiene y entera el impuesto el propio profesional que emite |
+| `authorized_user_rut` | String | No | RUT del usuario autorizado por el SII (dueño de la credencial `sii_company`) que emite en representación del emisor. Selecciona determinísticamente la credencial cuando hay varias accesibles. Solo válido para DTE 80 y 90 |
+
+### Retención
+- **Tasa**: la tasa vigente según el año de emisión (14,5% en 2025, **15,25% en 2026**, 16% en 2027 y 17% desde 2028)
+- **Cálculo**: sobre el monto bruto; líquido = bruto − retención (en 2026, el 84,75% del bruto)
+- **Responsable**: quien indique `retention_type`
+- **Respuesta**: `honorary_amounts` trae el bruto, la tasa, el retenido y el líquido
+
+### Receptor (quien paga, en DTE 80)
+- **Campos opcionales**: A diferencia de facturas, no todos los datos son obligatorios
+- **RUT obligatorio**: Siempre se requiere el RUT del receptor
+
+### Diferencias entre DTE 80 y 90
+
+**DTE 80 - Boleta de Honorarios:**
+- La emite el propio profesional (persona natural) a quien le paga
+- **document_issuer**: el profesional que emite
+- **document_receiver**: quien paga los honorarios
+
+**DTE 90 - Boleta de Honorarios de Terceros:**
+- Emisión por intermediario (plataformas, marketplaces)
+- **document_issuer**: Contribuyente real (quien paga: restaurante, empresa cliente)
+- **document_receiver**: Profesional que recibe (repartidor, freelancer, instructor)
+- Requiere enrolamiento de usuarios autorizados para emisión por terceros
+- Misma estructura de request que DTE 80; solo cambia `dte_type.code: "90"`
+
+### Validaciones
+- **Tope mensual**: Límite de emisión sin retención ampliada
+- **Tipo de servicio**: Debe corresponder a honorarios profesionales
+- **Declaración**: El retenedor debe declarar y pagar el impuesto retenido
+
+### Casos de uso
+- **DTE 80**: Honorarios de abogados, contadores, médicos; servicios de consultoría; pagos directos a freelancers
+- **DTE 90**: Apps de delivery (Rappi, Uber Eats); plataformas freelance; marketplaces de servicios; plataformas educativas
+
+
+## Seguridad y URLs temporales
+
+### URLs de archivos temporales
+- **PDF y XML**: URLs válidas por 1 hora aproximadamente
+- **Autenticación**: Incluyen tokens de acceso automático
+- **Recomendación**: Descargar inmediatamente al recibir el webhook
+
+### Medidas de seguridad
+- **Encriptación**: Archivos transmitidos de forma segura
+- **Validación**: Solo el emisor puede acceder a sus documentos
+- **Auditoría**: Todas las descargas quedan registradas
+

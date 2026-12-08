@@ -1,0 +1,2432 @@
+{
+  "components": {
+    "schemas": {
+      "DocumentBatch": {
+        "type": "object",
+        "required": [
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "description": "Array de documentos a crear (máximo 200)",
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            }
+          }
+        }
+      },
+      "Document": {
+        "type": "object",
+        "required": [
+          "dte_type",
+          "document_issuer",
+          "document_receiver",
+          "details"
+        ],
+        "properties": {
+          "date_issued": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de emisión (YYYY-MM-DD). Si X-Use-Defaults es true y no se proporciona, se usa la fecha actual."
+          },
+          "folio": {
+            "type": "string",
+            "description": "Folio del documento. Si X-Use-Defaults es true y no se proporciona, se genera automáticamente."
+          },
+          "dte_type": {
+            "$ref": "#/components/schemas/DteType"
+          },
+          "document_issuer": {
+            "$ref": "#/components/schemas/DocumentIssuer"
+          },
+          "document_receiver": {
+            "$ref": "#/components/schemas/DocumentReceiver"
+          },
+          "details": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/DetailItem"
+            }
+          },
+          "header": {
+            "$ref": "#/components/schemas/DocumentHeader"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceItem"
+            }
+          },
+          "json_param": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "JSON arbitrario almacenado textualmente"
+          },
+          "additional_info": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true,
+            "description": "Texto libre (máximo 1000 caracteres) que se imprime en un recuadro \"Información adicional\" al final del PDF, justo antes del timbre. No se envía al SII: no forma parte del XML. Solo se imprime si tu empresa usa el PDF propio (PDF personalizado de Tu Pana) o emite con el facturador de mercado; en cualquier otro caso (PDF oficial del SII) el texto se guarda y se devuelve en la API, pero no aparece en el PDF. Los saltos de línea se respetan. No se puede modificar una vez emitido el documento.",
+            "example": "Orden de compra N° 4500123 - Centro de costo: Operaciones"
+          },
+          "export_data": {
+            "$ref": "#/components/schemas/ExportData"
+          },
+          "transport_data": {
+            "$ref": "#/components/schemas/TransportData"
+          },
+          "commissions": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Sólo liquidación-factura (43): comisiones y otros cargos del mandatario. Su total con IVA queda en document_total.commission_amount; al mandante se le paga total_amount - commission_amount (MntTotal del DTE).",
+            "items": {
+              "$ref": "#/components/schemas/LiquidationCommission"
+            }
+          }
+        }
+      },
+      "DteType": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código del tipo de documento:\n- 33: Factura Electrónica\n- 34: Factura Exenta Electrónica\n- 39: Boleta Electrónica\n- 41: Boleta Exenta Electrónica\n- 46: Factura de Compra Electrónica\n- 52: Guía de Despacho Electrónica\n- 61: Nota de Crédito Electrónica\n- 80: Boleta de Honorarios Electrónica\n- 90: Boleta de Honorarios a Terceros Electrónica\n- 110: Factura de Exportación Electrónica",
+            "enum": [
+              "33",
+              "34",
+              "39",
+              "41",
+              "46",
+              "52",
+              "61",
+              "80",
+              "90",
+              "110"
+            ]
+          }
+        }
+      },
+      "DocumentHeader": {
+        "type": "object",
+        "properties": {
+          "purchase_transaction_type": {
+            "type": "string",
+            "description": "Tipo de transacción de compra",
+            "nullable": true
+          },
+          "sale_transaction_type": {
+            "type": "string",
+            "description": "Tipo de transacción de venta",
+            "nullable": true
+          },
+          "payment_method": {
+            "type": "string",
+            "description": "Método de pago",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "nullable": true
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de vencimiento",
+            "nullable": true
+          },
+          "vat_withheld": {
+            "type": "boolean",
+            "description": "Indica si el IVA está retenido. Solo aplicable para facturas de compra (DTE 46) y notas de crédito que referencian facturas de compra.",
+            "example": false,
+            "nullable": true
+          },
+          "retention_type": {
+            "type": "string",
+            "description": "Tipo de retención de las boletas de honorarios (DTE 80, 90): RETRECEPTOR (por defecto) o RETCONTRIBUYENTE. Define quién entera la retención legal del año (15,25% en 2026).",
+            "enum": [
+              "RETRECEPTOR",
+              "RETCONTRIBUYENTE"
+            ],
+            "example": "RETRECEPTOR",
+            "nullable": true
+          },
+          "purchase_type": {
+            "type": "string",
+            "description": "Tipo de compra para facturas recibidas en el SII",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7"
+            ],
+            "example": "1",
+            "nullable": true
+          }
+        }
+      },
+      "DocumentIssuer": {
+        "type": "object",
+        "required": [
+          "rut"
+        ],
+        "properties": {
+          "rut": {
+            "type": "string",
+            "description": "RUT sin puntos y con guion, ej: 76543210-K. Si X-Use-Defaults es true, los demás campos se rellenarán automáticamente según la configuración.",
+            "pattern": "^[0-9]{7,8}-[0-9K]$"
+          },
+          "business_name": {
+            "type": "string",
+            "description": "Razón social"
+          },
+          "phone_number": {
+            "type": "string",
+            "description": "Número de teléfono"
+          },
+          "email": {
+            "type": "string",
+            "description": "Correo electrónico"
+          },
+          "business_activity": {
+            "type": "string",
+            "description": "Giro comercial"
+          },
+          "activity_code": {
+            "type": "integer",
+            "description": "Código de actividad económica"
+          },
+          "sii_branch_code": {
+            "type": "string",
+            "description": "Código de sucursal SII"
+          },
+          "address": {
+            "type": "string",
+            "description": "Dirección"
+          },
+          "district": {
+            "type": "string",
+            "description": "Comuna"
+          },
+          "city": {
+            "type": "string",
+            "description": "Ciudad"
+          }
+        }
+      },
+      "DocumentReceiver": {
+        "type": "object",
+        "required": [
+          "rut"
+        ],
+        "properties": {
+          "rut": {
+            "type": "string",
+            "description": "RUT sin puntos y con guion, ej: 76543210-K. Si X-Use-Defaults es true, los demás campos se rellenarán automáticamente según la configuración.",
+            "pattern": "^[0-9]{7,8}-[0-9K]$"
+          },
+          "business_name": {
+            "type": "string",
+            "description": "Razón social"
+          },
+          "contact": {
+            "type": "string",
+            "description": "Contacto"
+          },
+          "business_activity": {
+            "type": "string",
+            "description": "Giro comercial"
+          },
+          "address": {
+            "type": "string",
+            "description": "Dirección"
+          },
+          "district": {
+            "type": "string",
+            "description": "Comuna"
+          },
+          "city": {
+            "type": "string",
+            "description": "Ciudad"
+          }
+        }
+      },
+      "DetailItem": {
+        "type": "object",
+        "required": [
+          "item_name",
+          "quantity",
+          "unit_price"
+        ],
+        "properties": {
+          "item_name": {
+            "type": "string",
+            "description": "Nombre del ítem"
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Cantidad"
+          },
+          "unit_price": {
+            "type": "number",
+            "format": "float",
+            "minimum": 0,
+            "description": "Precio unitario neto, sin IVA (no puede ser negativo)"
+          },
+          "gross_unit_price": {
+            "type": "number",
+            "format": "float",
+            "description": "Precio unitario bruto, con IVA incluido. Solo válido para boletas electrónicas (dte_type 39 y 41); en cualquier otro tipo de documento la API responde 422. No se puede combinar con unit_price en el mismo documento: todas las líneas deben usar uno u otro. Si se envía, se usa como unit_price para calcular item_total, y el neto/IVA del documento se derivan a partir del bruto."
+          },
+          "is_exempt": {
+            "type": "boolean",
+            "default": false,
+            "description": "Marca la línea como no afecta o exenta de IVA (Detalle/IndExe = 1): su monto va a exempt_amount y no genera IVA. En la liquidación-factura (43) marca un documento liquidado exento. No disponible para emisores del facturador gratuito del SII (422)."
+          },
+          "item_description": {
+            "type": "string",
+            "description": "Descripción del ítem"
+          },
+          "discount_percent": {
+            "type": "number",
+            "format": "float",
+            "description": "Porcentaje de descuento"
+          },
+          "item_code": {
+            "type": "string",
+            "description": "Código del ítem"
+          },
+          "unit": {
+            "type": "string",
+            "description": "Unidad de medida"
+          },
+          "other_tax": {
+            "type": "number",
+            "format": "float",
+            "description": "Otros impuestos"
+          },
+          "item_type_code": {
+            "type": "integer",
+            "description": "Código de tipo de ítem"
+          },
+          "line_number": {
+            "type": "integer",
+            "description": "Número de línea del ítem. Opcional: si no viene, se usa el orden del arreglo.",
+            "example": 1
+          },
+          "item_total": {
+            "type": "number",
+            "description": "Total de la línea. La API lo recalcula a partir de quantity, unit_price y discount_percent; el valor enviado no se usa para emitir.",
+            "example": 4050000
+          },
+          "show_item_type": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02"
+            ],
+            "description": "Sólo boletas (39/41) de espectáculos emitidas por cuenta de terceros (ItemEspectaculo): \"01\" si la línea es la entrada, \"02\" si es el valor por servicio que cobra el emisor. Obligatorio en todas las líneas en ese caso.",
+            "nullable": true
+          },
+          "ticket": {
+            "type": "object",
+            "nullable": true,
+            "description": "Datos del ticket de la entrada (línea con show_item_type \"01\"). El SII exige imprimirlos en la boleta.",
+            "properties": {
+              "ticket_folio": {
+                "type": "integer",
+                "description": "Folio del ticket, único para el evento (máximo 6 dígitos)."
+              },
+              "generated_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Fecha y hora de generación del ticket."
+              },
+              "event_name": {
+                "type": "string",
+                "maxLength": 80,
+                "description": "Nombre del espectáculo."
+              },
+              "ticket_type": {
+                "type": "string",
+                "maxLength": 10,
+                "description": "Tipo de ticket."
+              },
+              "event_code": {
+                "type": "string",
+                "maxLength": 5,
+                "description": "Código asociado al evento."
+              },
+              "event_datetime": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Fecha y hora de realización del evento."
+              },
+              "event_place": {
+                "type": "string",
+                "maxLength": 80,
+                "description": "Dirección o recinto donde se realiza el evento."
+              },
+              "event_location": {
+                "type": "string",
+                "maxLength": 20,
+                "description": "Sector o sección de la ubicación en el evento."
+              },
+              "row": {
+                "type": "string",
+                "maxLength": 3,
+                "nullable": true,
+                "description": "Fila de la ubicación."
+              },
+              "seat": {
+                "type": "string",
+                "maxLength": 3,
+                "nullable": true,
+                "description": "Asiento de la ubicación."
+              }
+            }
+          },
+          "settled_document_type": {
+            "type": "string",
+            "enum": [
+              "30",
+              "32",
+              "33",
+              "34",
+              "35",
+              "38",
+              "39",
+              "40",
+              "41",
+              "43",
+              "45",
+              "46",
+              "55",
+              "56",
+              "60",
+              "61",
+              "99"
+            ],
+            "description": "Sólo liquidación-factura (43): tipo del documento que liquida la línea (Detalle/TpoDocLiq), por ejemplo \"33\" factura electrónica o \"61\" nota de crédito electrónica. Si no se envía, se deduce de item_name. En una liquidación cada línea lleva quantity 1 y en unit_price el monto del documento liquidado.",
+            "example": "33"
+          }
+        }
+      },
+      "ReferenceItem": {
+        "type": "object",
+        "required": [
+          "reference_folio",
+          "reference_date",
+          "dte_type_code"
+        ],
+        "properties": {
+          "reference_folio": {
+            "type": "integer",
+            "description": "Folio de referencia"
+          },
+          "reference_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de referencia"
+          },
+          "reference_reason": {
+            "type": "string",
+            "description": "Razón de referencia. Para notas de crédito totales debe ser 'ANULA DOCUMENTO DE LA REFERENCIA'.",
+            "example": "ANULA DOCUMENTO DE LA REFERENCIA"
+          },
+          "dte_type_code": {
+            "type": "string",
+            "description": "Código del tipo de DTE del documento referenciado"
+          }
+        }
+      },
+      "BatchResponse": {
+        "type": "object",
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador único del lote"
+          },
+          "status": {
+            "type": "string",
+            "description": "Estado del batch",
+            "enum": [
+              "created",
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "example": "processing"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha y hora de creación del batch"
+          },
+          "documents": {
+            "type": "array",
+            "description": "Array de documentos procesados en el batch",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "description": "Índice del documento en el array original"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "processing",
+                    "success",
+                    "invalid",
+                    "temporary_error",
+                    "permanent_error",
+                    "incomplete"
+                  ],
+                  "description": "Estado de procesamiento del documento"
+                },
+                "document": {
+                  "type": "object",
+                  "nullable": true,
+                  "description": "Información completa del documento (solo presente si status permite tener documento)",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "description": "ID único del documento creado"
+                    },
+                    "folio": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Número de folio del documento"
+                    },
+                    "date_issued": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "Fecha de emisión del documento"
+                    },
+                    "amount_with_iva": {
+                      "type": "number",
+                      "format": "float",
+                      "description": "Monto total con IVA"
+                    },
+                    "receiver_id": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "ID de la entidad receptora"
+                    },
+                    "is_draft": {
+                      "type": "boolean",
+                      "description": "Indica si el documento es un borrador"
+                    },
+                    "can_be_issued": {
+                      "type": "boolean",
+                      "description": "Indica si el documento puede ser emitido"
+                    },
+                    "dte_type": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Código del tipo de DTE"
+                        },
+                        "description": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "sender": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "tax_id": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "receiver": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "tax_id": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "description": "Array de productos/servicios del documento",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "item_name": {
+                            "type": "string"
+                          },
+                          "item_description": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "quantity": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "unit_price": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "unit": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "item_code": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "item_type_code": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "discount_percent": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "other_tax": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "is_exempt": {
+                            "type": "boolean",
+                            "description": "true si la línea es no afecta o exenta de IVA (IndExe = 1)."
+                          },
+                          "settled_document_type": {
+                            "type": "string",
+                            "description": "Tipo del documento liquidado (sólo liquidación-factura 43); vacío en el resto."
+                          }
+                        }
+                      }
+                    },
+                    "document_total": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "net_amount": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "iva_rate": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "iva_amount": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "exempt_amount": {
+                          "type": "number",
+                          "nullable": true,
+                          "description": "Monto exento: suma de las líneas con is_exempt en true. total_amount = net_amount + iva_amount + exempt_amount."
+                        },
+                        "total_amount": {
+                          "type": "number",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "pdf_url": {
+                      "type": "string",
+                      "format": "uri",
+                      "nullable": true,
+                      "description": "URL presignada al PDF del documento (válida por 2 horas)"
+                    },
+                    "pdf_download_url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "URL de descarga del PDF"
+                    },
+                    "retention_type": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Tipo de retención para boletas de honorarios (DTE 80, 90)",
+                      "enum": [
+                        "RETRECEPTOR",
+                        "RETCONTRIBUYENTE"
+                      ]
+                    },
+                    "export_data": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "Datos de exportación para facturas internacionales (DTE 110, 111, 112)"
+                    }
+                  }
+                },
+                "errors": {
+                  "type": "object",
+                  "nullable": true,
+                  "description": "Errores de validación si el estado es 'invalid' o hay errores"
+                }
+              }
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Avisos sobre campos desconocidos que se ignoraron (modo aviso). Sólo aparece si hay avisos. Con validación estricta, la API responde 422 en vez de avisar.",
+            "items": {
+              "$ref": "#/components/schemas/BatchWarning"
+            }
+          }
+        }
+      },
+      "BatchWarning": {
+        "type": "object",
+        "description": "Aviso sobre un campo desconocido del documento: se ignoró al crear el documento. Las API keys con validación estricta reciben 422 en vez del aviso.",
+        "properties": {
+          "document_index": {
+            "type": "integer",
+            "description": "Posición del documento en el arreglo documents (desde 0).",
+            "example": 0
+          },
+          "field": {
+            "type": "string",
+            "description": "Ruta del campo dentro del documento.",
+            "example": "header.transfer_indicator"
+          },
+          "code": {
+            "type": "string",
+            "description": "unknown_field: campo desconocido (se ignoró). invalid_rut: RUT de transportista o chofer con dígito verificador inválido (se emitió igual).",
+            "enum": [
+              "unknown_field",
+              "invalid_rut"
+            ],
+            "example": "unknown_field"
+          },
+          "message": {
+            "type": "string",
+            "description": "Texto para personas. Puede cambiar: no lo parsees.",
+            "example": "Campo desconocido: se ignoró."
+          },
+          "suggestion": {
+            "type": "string",
+            "nullable": true,
+            "description": "Campo correcto, si se reconoce el error (ej: header.transfer_indicator → transport_data.transport_type, export_data.export_clause → export_data.sale_clause_code, export_data.destination_country → export_data.destination_country_code). null si no hay sugerencia.",
+            "example": "transport_data.transport_type"
+          }
+        }
+      },
+      "DocumentListResponse": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "Número total de documentos"
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "URL de la siguiente página"
+          },
+          "previous": {
+            "type": "string",
+            "nullable": true,
+            "description": "URL de la página anterior"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentDetail"
+            }
+          }
+        }
+      },
+      "DocumentDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID único del documento"
+          },
+          "folio": {
+            "type": "string",
+            "description": "Número de folio del documento",
+            "nullable": true
+          },
+          "date_issued": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de emisión del documento"
+          },
+          "amount_with_iva": {
+            "type": "number",
+            "format": "float",
+            "description": "Monto total con IVA"
+          },
+          "dte_type_code": {
+            "type": "string",
+            "description": "Código del tipo de DTE (ej: \"33\" para Factura Electrónica)"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha de creación del registro (ISO 8601)"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha de última actualización (ISO 8601)"
+          },
+          "has_trace": {
+            "type": "boolean",
+            "description": "true si el documento tiene al menos una traza registrada del SII."
+          },
+          "latest_trace_info": {
+            "$ref": "#/components/schemas/LatestTraceInfo"
+          }
+        }
+      },
+      "LatestTraceInfo": {
+        "type": "object",
+        "description": "Resumen liviano de la última traza del documento. Siempre se incluye en las respuestas de listado y detalle (es `null` cuando el documento no tiene trazas).",
+        "nullable": true,
+        "properties": {
+          "has_acknowledgments": {
+            "type": "boolean",
+            "description": "El documento tiene un acuse de recibo (eventos ACD o ERM)."
+          },
+          "has_claims": {
+            "type": "boolean",
+            "description": "El documento tiene al menos un reclamo (RCD, RFP o RFT)."
+          },
+          "is_more_than_eight_days": {
+            "type": "boolean",
+            "description": "Han pasado más de 8 días desde la recepción (relevante para mérito ejecutivo)."
+          },
+          "is_rejected": {
+            "type": "boolean",
+            "description": "Calculado: el documento fue rechazado (existe un evento RCD, RFP o RFT)."
+          },
+          "date_reception": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha y hora en que el SII registró la recepción del documento.",
+            "nullable": true
+          },
+          "events_count": {
+            "type": "integer",
+            "description": "Cantidad total de eventos en esta traza. Útil para decidir si vale la pena solicitar `?include_trace_events=true` en el listado."
+          }
+        }
+      },
+      "DocumentDetailWithFiles": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DocumentDetail"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "amount_iva": {
+                "type": "number",
+                "format": "float",
+                "description": "Monto del IVA",
+                "nullable": true
+              },
+              "amount_without_iva": {
+                "type": "number",
+                "format": "float",
+                "description": "Monto sin IVA",
+                "nullable": true
+              },
+              "currency": {
+                "type": "string",
+                "description": "Moneda del documento",
+                "enum": [
+                  "CLP",
+                  "UF",
+                  "USD",
+                  "EUR"
+                ],
+                "example": "CLP"
+              },
+              "sender_id": {
+                "type": "integer",
+                "description": "ID de la entidad emisora"
+              },
+              "sender_name": {
+                "type": "string",
+                "description": "Nombre de la entidad emisora"
+              },
+              "sender_tax_id": {
+                "type": "string",
+                "description": "RUT de la entidad emisora"
+              },
+              "receiver_id": {
+                "type": "string",
+                "description": "ID de la entidad receptora (como string, puede ser null para algunos tipos de documentos)",
+                "nullable": true
+              },
+              "receiver_name": {
+                "type": "string",
+                "description": "Nombre de la entidad receptora",
+                "nullable": true
+              },
+              "receiver_tax_id": {
+                "type": "string",
+                "description": "RUT de la entidad receptora",
+                "nullable": true
+              },
+              "has_credit_note": {
+                "type": "boolean",
+                "description": "Indica si el documento tiene una nota de crédito asociada"
+              },
+              "is_paid": {
+                "type": "boolean",
+                "description": "Indica si el documento está marcado como pagado"
+              },
+              "json_param": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Parámetros JSON almacenados del documento",
+                "nullable": true
+              },
+              "additional_info": {
+                "type": "string",
+                "nullable": true,
+                "description": "Texto enviado en `additional_info` al crear el documento. `null` si no se envió. Solo se imprime en el PDF si la empresa usa el PDF propio de Tu Pana o el facturador de mercado.",
+                "example": "Orden de compra N° 4500123 - Centro de costo: Operaciones"
+              },
+              "traces": {
+                "type": "array",
+                "description": "Array de trazas del documento en el SII, cada una con su lista de `events`. En el endpoint de detalle siempre se incluye; en el endpoint de listado solo se incluye cuando se pasa `include_trace_events=true`.",
+                "items": {
+                  "$ref": "#/components/schemas/Trace"
+                }
+              },
+              "trace_update_log": {
+                "type": "object",
+                "description": "Log de actualización de trazas",
+                "nullable": true
+              },
+              "document_states": {
+                "type": "array",
+                "description": "Array de estados del documento (rechazado, con NC, acuse, pagado, mérito ejecutivo)",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "description": "Etiqueta del estado"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "state_type": {
+                      "type": "string",
+                      "description": "Tipo de estado del documento"
+                    }
+                  }
+                }
+              },
+              "vat_withheld": {
+                "type": "boolean",
+                "description": "Indica si se retuvo IVA",
+                "nullable": true
+              },
+              "exchange_rate": {
+                "type": "string",
+                "description": "Tipo de cambio para facturas internacionales",
+                "nullable": true
+              },
+              "original_amount": {
+                "type": "string",
+                "description": "Monto original en moneda extranjera para facturas internacionales",
+                "nullable": true
+              },
+              "state": {
+                "type": "string",
+                "description": "Estado del documento (draft, issued, etc.)",
+                "nullable": true
+              },
+              "dte_type_description": {
+                "type": "string",
+                "description": "Descripción del tipo de DTE"
+              },
+              "pdf": {
+                "type": "string",
+                "format": "uri",
+                "description": "URL presignada al PDF del documento (válida por tiempo limitado, generalmente 1 hora)",
+                "nullable": true
+              },
+              "xml": {
+                "type": "string",
+                "description": "Contenido completo del XML del documento tributario electrónico",
+                "nullable": true
+              },
+              "xml_error": {
+                "type": "string",
+                "description": "Mensaje de error si no se pudo obtener el XML (null si está disponible)",
+                "nullable": true
+              },
+              "references": {
+                "type": "array",
+                "description": "Array de documentos referenciados (para notas de crédito, etc.)",
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceItem"
+                }
+              },
+              "details": {
+                "type": "array",
+                "description": "Array de productos/líneas del documento",
+                "items": {
+                  "$ref": "#/components/schemas/DetailItem"
+                },
+                "nullable": true
+              },
+              "header": {
+                "$ref": "#/components/schemas/DocumentHeader",
+                "description": "Información del encabezado del documento (transacción, pago, etc.)",
+                "nullable": true
+              },
+              "document_issuer": {
+                "$ref": "#/components/schemas/DocumentIssuer",
+                "description": "Información completa del emisor del documento",
+                "nullable": true
+              },
+              "document_receiver": {
+                "$ref": "#/components/schemas/DocumentReceiver",
+                "description": "Información completa del receptor del documento",
+                "nullable": true
+              },
+              "document_total": {
+                "type": "object",
+                "nullable": true,
+                "description": "Totales del documento",
+                "properties": {
+                  "net_amount": {
+                    "type": "number",
+                    "nullable": true,
+                    "description": "Monto neto afecto (sin IVA)"
+                  },
+                  "iva_rate": {
+                    "type": "number",
+                    "nullable": true,
+                    "description": "Tasa de IVA aplicada"
+                  },
+                  "iva_amount": {
+                    "type": "number",
+                    "nullable": true,
+                    "description": "Monto del IVA"
+                  },
+                  "exempt_amount": {
+                    "type": "number",
+                    "nullable": true,
+                    "description": "Monto exento: suma de las líneas con is_exempt en true. total_amount = net_amount + iva_amount + exempt_amount."
+                  },
+                  "total_amount": {
+                    "type": "number",
+                    "nullable": true,
+                    "description": "Monto total"
+                  }
+                }
+              },
+              "transport_data": {
+                "$ref": "#/components/schemas/TransportData",
+                "description": "Datos de transporte del documento (guía de despacho DTE 52 y otros documentos con transporte), con todos los campos de TransportData",
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "Trace": {
+        "type": "object",
+        "description": "Traza del documento en el SII. Contiene los flags de acceso/estado y la lista de `events` con el detalle de cada hito (recepción, acuse, reclamo, etc.).",
+        "properties": {
+          "date_reception": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha y hora en que el SII registró la recepción del documento.",
+            "nullable": true
+          },
+          "has_receiver_access": {
+            "type": "boolean",
+            "description": "El receptor tiene acceso al documento en el portal del SII."
+          },
+          "has_issuer_access": {
+            "type": "boolean",
+            "description": "El emisor tiene acceso al documento en el portal del SII."
+          },
+          "has_holder_access": {
+            "type": "boolean",
+            "description": "El tenedor vigente tiene acceso al documento."
+          },
+          "is_paid_cash": {
+            "type": "boolean",
+            "description": "Documento marcado como pagado al contado en el SII."
+          },
+          "has_claims": {
+            "type": "boolean",
+            "description": "El documento tiene al menos un reclamo registrado (RCD, RFP o RFT)."
+          },
+          "is_more_than_eight_days": {
+            "type": "boolean",
+            "description": "Han pasado más de 8 días desde la recepción (relevante para mérito ejecutivo)."
+          },
+          "has_acknowledgments": {
+            "type": "boolean",
+            "description": "El documento tiene un acuse de recibo (ACD o ERM)."
+          },
+          "has_guide_reference": {
+            "type": "boolean",
+            "description": "El documento referencia una guía de despacho.",
+            "nullable": true
+          },
+          "is_rejected": {
+            "type": "boolean",
+            "description": "Calculado: el documento fue rechazado (existe un evento RCD, RFP o RFT)."
+          },
+          "days_until_executive_merit": {
+            "type": "integer",
+            "description": "Días que faltan para que el documento entre en mérito ejecutivo (negativo si ya pasó). `null` si no aplica (sin recepción, con acuse o rechazado).",
+            "nullable": true
+          },
+          "executive_merit_alert_level": {
+            "type": "string",
+            "description": "Nivel de alerta para mérito ejecutivo.",
+            "enum": [
+              "none",
+              "warning",
+              "critical"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "description": "Eventos registrados en el SII para esta traza (ordenados por fecha descendente).",
+            "items": {
+              "$ref": "#/components/schemas/TraceEvent"
+            }
+          }
+        }
+      },
+      "TraceEvent": {
+        "type": "object",
+        "description": "Evento de trazabilidad del SII para un documento (ej: aceptación, reclamo, acuse).",
+        "properties": {
+          "event_code": {
+            "type": "string",
+            "description": "Código del evento del SII. Algunos comunes: `ACD` (acepta contenido), `ERM` (acuse de recibo), `RCD` (reclamo de contenido), `RFP` (reclamo forma de pago), `RFT` (reclamo forma de transporte), `NCA` (nota de crédito asociada).",
+            "example": "ACD"
+          },
+          "event_description": {
+            "type": "string",
+            "description": "Descripción del evento entregada por el SII.",
+            "example": "Acepta Contenido del Documento"
+          },
+          "event_date": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha y hora del evento en zona horaria de Chile."
+          },
+          "responsable_rut": {
+            "type": "integer",
+            "description": "RUT (sin DV) de quien registró el evento en el SII.",
+            "nullable": true
+          },
+          "responsable_dv": {
+            "type": "string",
+            "description": "Dígito verificador del RUT del responsable.",
+            "nullable": true
+          }
+        }
+      },
+      "Error": {
+        "required": [
+          "error",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Código de error",
+            "example": "VALIDATION_ERROR",
+            "enum": [
+              "VALIDATION_ERROR",
+              "AUTHENTICATION_ERROR",
+              "AUTHORIZATION_ERROR",
+              "NOT_FOUND",
+              "SII_ERROR",
+              "INTERNAL_ERROR"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Mensaje de error"
+          }
+        }
+      },
+      "MasterEntity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID entero de la entidad maestra (contrato v1). Para integraciones nuevas prefiere `opaque_id`.",
+            "example": 371
+          },
+          "opaque_id": {
+            "type": "string",
+            "description": "ID opaco de la entidad (`eid_...`), no enumerable. Úsalo tal cual como `master_entity_id` en los demás endpoints (documentos, resumen de libros, etc.) — aceptan ambos formatos. En la futura v2, `id` pasará a ser este token.",
+            "example": "eid_NDgyMTM6c2lnbmF0dXJl"
+          },
+          "tax_id": {
+            "type": "string",
+            "description": "RUT de la entidad maestra",
+            "example": "76.798.398-0"
+          },
+          "name": {
+            "type": "string",
+            "description": "Razón social de la entidad",
+            "example": "SUPLO SPA"
+          },
+          "email": {
+            "type": "string",
+            "description": "Correo electrónico de contacto",
+            "nullable": true,
+            "example": null
+          },
+          "addresses": {
+            "type": "array",
+            "description": "Lista de direcciones de la entidad",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "ID único de la dirección",
+                  "example": 6
+                },
+                "address": {
+                  "type": "string",
+                  "description": "Dirección completa",
+                  "example": "AV TAJAMAR 183 OF 401   OFIC"
+                },
+                "district": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "description": "ID único de la comuna",
+                      "example": 7
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Nombre de la comuna",
+                      "example": "LAS CONDES"
+                    },
+                    "city": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "description": "ID único de la ciudad",
+                          "example": 3
+                        },
+                        "name": {
+                          "type": "string",
+                          "description": "Nombre de la ciudad",
+                          "example": "SANTIAGO"
+                        }
+                      }
+                    }
+                  }
+                },
+                "sii_branch_code": {
+                  "type": "string",
+                  "description": "Código de sucursal SII",
+                  "nullable": true,
+                  "example": null
+                },
+                "phone": {
+                  "type": "string",
+                  "description": "Teléfono de la sucursal",
+                  "nullable": true,
+                  "example": null
+                }
+              }
+            }
+          },
+          "activities": {
+            "type": "array",
+            "description": "Lista de actividades económicas de la entidad",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "ID único de la actividad",
+                  "example": 1
+                },
+                "code": {
+                  "type": "string",
+                  "description": "Código de actividad económica",
+                  "example": "620900"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Nombre de la actividad económica",
+                  "example": "OTRAS ACTIVIDADES DE TECNOLOGIA DE LA IN"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ScheduledDocumentReferenceItem": {
+        "type": "object",
+        "description": "Referencia a un documento (ej. para notas de crédito). Máximo 3 referencias por documento programado.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID de la referencia (solo en respuesta)",
+            "example": 1
+          },
+          "dte_type_code": {
+            "type": "string",
+            "description": "Código del tipo de DTE del documento referenciado (ej: 33, 61)",
+            "example": "33"
+          },
+          "reference_folio": {
+            "type": "string",
+            "description": "Folio del documento referenciado",
+            "example": "123"
+          },
+          "reference_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha del documento referenciado (YYYY-MM-DD)",
+            "example": "2024-01-15"
+          },
+          "reference_reason": {
+            "type": "string",
+            "description": "Razón de la referencia. Para notas de crédito totales: 'ANULA DOCUMENTO DE LA REFERENCIA'.",
+            "nullable": true,
+            "example": "ANULA DOCUMENTO DE LA REFERENCIA"
+          }
+        }
+      },
+      "ScheduledDocumentListResponse": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "Total de documentos programados",
+            "example": 25
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "URL de la siguiente página",
+            "example": "https://api.cauze.ai/v1/scheduled-documents?master_entity_id=123&page=2"
+          },
+          "previous": {
+            "type": "string",
+            "nullable": true,
+            "description": "URL de la página anterior",
+            "example": null
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledDocument"
+            }
+          }
+        }
+      },
+      "ScheduledDocument": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID único del documento programado",
+            "example": 789
+          },
+          "sender": {
+            "type": "object",
+            "description": "Información de la entidad emisora",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "example": 123
+              },
+              "name": {
+                "type": "string",
+                "example": "Empresa Ejemplo SpA"
+              },
+              "rut": {
+                "type": "string",
+                "example": "76543210-1"
+              }
+            }
+          },
+          "receiver": {
+            "type": "object",
+            "nullable": true,
+            "description": "Información de la entidad receptora",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "example": 456
+              },
+              "name": {
+                "type": "string",
+                "example": "Cliente ABC Ltda"
+              },
+              "rut": {
+                "type": "string",
+                "example": "12345678-9"
+              }
+            }
+          },
+          "dte_type": {
+            "type": "object",
+            "description": "Tipo de documento tributario",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "example": 1
+              },
+              "code": {
+                "type": "string",
+                "example": "33"
+              },
+              "description": {
+                "type": "string",
+                "example": "Factura Electrónica"
+              }
+            }
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "quarterly",
+              "semiannual",
+              "yearly"
+            ],
+            "description": "Frecuencia de ejecución",
+            "example": "monthly"
+          },
+          "frequency_display": {
+            "type": "string",
+            "description": "Frecuencia en formato legible",
+            "example": "Mensual"
+          },
+          "day_of_month": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Día del mes en que se ejecutará el documento (1-31). Requerido para frecuencias: monthly, quarterly, semiannual, yearly. Si el día no existe en un mes (ej: 31 en febrero), se usará el último día del mes.",
+            "example": 15
+          },
+          "day_of_week": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Día de la semana para ejecución (1=Lunes, 7=Domingo)",
+            "example": null
+          },
+          "next_execution": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha y hora de la próxima ejecución",
+            "example": "2024-02-15T10:00:00Z"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "completed"
+            ],
+            "description": "Estado del documento programado",
+            "example": "active"
+          },
+          "status_display": {
+            "type": "string",
+            "description": "Estado en formato legible",
+            "example": "Activo"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Monto del documento",
+            "example": 100000
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "CLP",
+              "UF",
+              "USD",
+              "EUR"
+            ],
+            "description": "Moneda del documento",
+            "example": "CLP"
+          },
+          "currency_day": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 31,
+            "description": "Día del mes (1-31) para tomar el valor del tipo de cambio. Aplica cuando la moneda es UF o USD; si no se indica, se usa el día de emisión.",
+            "example": 10
+          },
+          "completed_occurrences": {
+            "type": "integer",
+            "description": "Número de veces que se ha ejecutado",
+            "example": 5
+          },
+          "max_occurrences": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Número máximo de ejecuciones",
+            "example": null
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Fecha de inicio de la programación (YYYY-MM-DD). Define desde cuándo comenzará a ejecutarse el documento programado. Si no se proporciona, se usa la fecha actual. La primera ejecución será calculada a partir de esta fecha según la frecuencia configurada.",
+            "example": "2024-02-01"
+          },
+          "emission_day_adjustment": {
+            "type": "string",
+            "enum": [
+              "none",
+              "next",
+              "previous"
+            ],
+            "description": "Ajuste de fecha de emisión a días hábiles: 'none' (sin ajuste), 'next' (próximo día hábil), 'previous' (anterior día hábil)",
+            "default": "none",
+            "example": "none"
+          },
+          "end_type": {
+            "type": "string",
+            "enum": [
+              "never",
+              "on_date",
+              "after_occurrences"
+            ],
+            "description": "Tipo de finalización de la programación: 'never' (nunca finaliza, se ejecuta indefinidamente), 'on_date' (finaliza en una fecha específica, requiere end_date), 'after_occurrences' (finaliza después de un número máximo de ejecuciones, requiere max_occurrences). Por defecto: 'never'.",
+            "default": "never",
+            "example": "never"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Fecha de finalización de la programación (YYYY-MM-DD). Solo aplica y es requerido si end_type es 'on_date'. El documento programado dejará de ejecutarse después de esta fecha.",
+            "example": "2024-12-31"
+          },
+          "details": {
+            "type": "array",
+            "description": "Detalles/productos del documento",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledDocumentDetail"
+            }
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 3,
+            "description": "Referencias a documentos (ej. factura anulada por nota de crédito). Máximo 3 referencias.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledDocumentReferenceItem"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha de creación",
+            "example": "2024-01-15T10:00:00Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha de última actualización",
+            "example": "2024-01-20T15:30:00Z"
+          }
+        }
+      },
+      "ScheduledDocumentCreate": {
+        "type": "object",
+        "required": [
+          "sender",
+          "dte_type",
+          "frequency",
+          "details",
+          "receiver_tax_id"
+        ],
+        "properties": {
+          "sender": {
+            "type": "integer",
+            "description": "ID de la entidad maestra emisora (obligatorio)",
+            "example": 123
+          },
+          "dte_type": {
+            "type": "string",
+            "description": "Código del tipo de DTE (ej: '33' para Factura Electrónica)",
+            "example": "33"
+          },
+          "receiver_tax_id": {
+            "type": "string",
+            "description": "RUT del receptor (formato: 12345678-9). El sistema buscará un cliente existente con este RUT. Si no existe, creará uno nuevo automáticamente. Campo requerido.",
+            "example": "12345678-9"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "quarterly",
+              "semiannual",
+              "yearly"
+            ],
+            "description": "Frecuencia de ejecución del documento programado. Valores: 'daily' (diario), 'weekly' (semanal), 'monthly' (mensual), 'quarterly' (trimestral), 'semiannual' (semestral), 'yearly' (anual).",
+            "example": "monthly"
+          },
+          "day_of_month": {
+            "type": "integer",
+            "description": "Día del mes en que se ejecutará el documento (1-31). Requerido para frecuencias: monthly, quarterly, semiannual, yearly. Si el día no existe en un mes (ej: 31 en febrero), se usará el último día del mes.",
+            "minimum": 1,
+            "maximum": 31,
+            "example": 15
+          },
+          "day_of_week": {
+            "type": "integer",
+            "description": "Día de la semana en que se ejecutará el documento (1=Lunes, 2=Martes, 3=Miércoles, 4=Jueves, 5=Viernes, 6=Sábado, 7=Domingo). Requerido para frecuencia semanal (weekly).",
+            "minimum": 1,
+            "maximum": 7,
+            "example": 1
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de inicio de la programación (YYYY-MM-DD). Define desde cuándo comenzará a ejecutarse el documento programado. Si no se proporciona, se usa la fecha actual. La primera ejecución será calculada a partir de esta fecha según la frecuencia configurada.",
+            "example": "2024-02-01"
+          },
+          "emission_day_adjustment": {
+            "type": "string",
+            "enum": [
+              "none",
+              "next",
+              "previous"
+            ],
+            "description": "Ajuste de fecha de emisión a días hábiles. Si la fecha calculada cae en fin de semana o feriado, se ajusta según esta opción: 'none' (sin ajuste, emite en la fecha calculada aunque sea fin de semana), 'next' (ajusta al próximo día hábil), 'previous' (ajusta al anterior día hábil). Por defecto: 'none'.",
+            "default": "none",
+            "example": "none"
+          },
+          "end_type": {
+            "type": "string",
+            "enum": [
+              "never",
+              "on_date",
+              "after_occurrences"
+            ],
+            "description": "Tipo de finalización de la programación: 'never' (nunca finaliza, se ejecuta indefinidamente), 'on_date' (finaliza en una fecha específica, requiere end_date), 'after_occurrences' (finaliza después de un número máximo de ejecuciones, requiere max_occurrences). Por defecto: 'never'.",
+            "default": "never",
+            "example": "never"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de finalización de la programación (YYYY-MM-DD). Solo aplica y es requerido si end_type es 'on_date'. El documento programado dejará de ejecutarse después de esta fecha.",
+            "example": "2024-12-31"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Moneda del documento",
+            "enum": [
+              "CLP",
+              "UF",
+              "USD",
+              "EUR"
+            ],
+            "default": "CLP",
+            "example": "CLP"
+          },
+          "currency_day": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 31,
+            "description": "Día del mes (1-31) para tomar el valor del tipo de cambio (UF o USD). Si no se indica, se usa el día de emisión.",
+            "example": 10
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 3,
+            "description": "Referencias a documentos (ej. factura anulada por nota de crédito). Máximo 3 referencias.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledDocumentReferenceItem"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "description": "Estado inicial del documento programado",
+            "default": "active",
+            "example": "active"
+          },
+          "max_occurrences": {
+            "type": "integer",
+            "description": "Número máximo de ejecuciones (opcional, null = infinito). Solo aplica si end_type es 'after_occurrences'.",
+            "minimum": 1,
+            "example": 12
+          },
+          "details": {
+            "type": "array",
+            "description": "Detalles/productos del documento",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ScheduledDocumentDetailCreate"
+            }
+          }
+        }
+      },
+      "ScheduledDocumentUpdate": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "description": "Estado del documento programado",
+            "example": "inactive"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Monto total del documento",
+            "minimum": 0,
+            "example": 120000
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "quarterly",
+              "semiannual",
+              "yearly"
+            ],
+            "description": "Frecuencia de ejecución del documento programado. Valores: 'daily' (diario), 'weekly' (semanal), 'monthly' (mensual), 'quarterly' (trimestral), 'semiannual' (semestral), 'yearly' (anual).",
+            "example": "weekly"
+          },
+          "day_of_month": {
+            "type": "integer",
+            "description": "Día del mes en que se ejecutará el documento (1-31). Requerido para frecuencias: monthly, quarterly, semiannual, yearly. Si el día no existe en un mes (ej: 31 en febrero), se usará el último día del mes.",
+            "minimum": 1,
+            "maximum": 31,
+            "example": 20
+          },
+          "day_of_week": {
+            "type": "integer",
+            "description": "Día de la semana en que se ejecutará el documento (1=Lunes, 2=Martes, 3=Miércoles, 4=Jueves, 5=Viernes, 6=Sábado, 7=Domingo). Requerido para frecuencia semanal (weekly).",
+            "minimum": 1,
+            "maximum": 7,
+            "example": 2
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de inicio de la programación (YYYY-MM-DD). Define desde cuándo comenzará a ejecutarse el documento programado. La primera ejecución será calculada a partir de esta fecha según la frecuencia configurada.",
+            "example": "2024-02-01"
+          },
+          "emission_day_adjustment": {
+            "type": "string",
+            "enum": [
+              "none",
+              "next",
+              "previous"
+            ],
+            "description": "Ajuste de fecha de emisión a días hábiles. Si la fecha calculada cae en fin de semana o feriado, se ajusta según esta opción: 'none' (sin ajuste, emite en la fecha calculada aunque sea fin de semana), 'next' (ajusta al próximo día hábil), 'previous' (ajusta al anterior día hábil).",
+            "example": "none"
+          },
+          "end_type": {
+            "type": "string",
+            "enum": [
+              "never",
+              "on_date",
+              "after_occurrences"
+            ],
+            "description": "Tipo de finalización de la programación: 'never' (nunca finaliza, se ejecuta indefinidamente), 'on_date' (finaliza en una fecha específica, requiere end_date), 'after_occurrences' (finaliza después de un número máximo de ejecuciones, requiere max_occurrences).",
+            "example": "never"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de finalización de la programación (YYYY-MM-DD). Solo aplica y es requerido si end_type es 'on_date'. El documento programado dejará de ejecutarse después de esta fecha.",
+            "example": "2024-12-31"
+          },
+          "max_occurrences": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Número máximo de ejecuciones. Solo aplica y es requerido si end_type es 'after_occurrences'. El documento programado dejará de ejecutarse después de alcanzar este número de ejecuciones.",
+            "minimum": 1,
+            "example": 24
+          },
+          "currency_day": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 31,
+            "description": "Día del mes (1-31) para tomar el valor del tipo de cambio (UF o USD). Si no se indica, se usa el día de emisión.",
+            "example": 10
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 3,
+            "description": "Referencias a documentos (ej. factura anulada por nota de crédito). Máximo 3 referencias. Si se envía, reemplaza todas las referencias existentes.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledDocumentReferenceItem"
+            }
+          },
+          "details": {
+            "type": "array",
+            "description": "Detalles/productos del documento. Si se envía, reemplaza todos los detalles existentes. Misma estructura que en creación.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledDocumentDetailCreate"
+            }
+          }
+        }
+      },
+      "ScheduledDocumentDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID único del detalle",
+            "example": 1
+          },
+          "item_name": {
+            "type": "string",
+            "description": "Nombre del producto o servicio",
+            "example": "Servicio mensual de consultoría"
+          },
+          "item_description": {
+            "type": "string",
+            "description": "Descripción del producto o servicio",
+            "example": "Consultoría especializada en tecnología"
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Cantidad",
+            "example": 1
+          },
+          "unit_price": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Precio unitario sin IVA (no puede ser negativo)",
+            "example": 100000
+          },
+          "unit_of_measurement": {
+            "type": "string",
+            "description": "Unidad de medida",
+            "example": "UN"
+          },
+          "item_code": {
+            "type": "string",
+            "description": "Código del producto o servicio según el sistema del emisor. Este código aparece en el documento emitido y puede ser usado para identificación interna del producto.",
+            "nullable": true,
+            "example": "PROD-001"
+          },
+          "item_type_code": {
+            "type": "string",
+            "description": "Código de tipo de ítem según clasificación SII. Identifica la categoría del producto o servicio (ej: '1' para productos, '2' para servicios).",
+            "nullable": true,
+            "example": "1"
+          }
+        }
+      },
+      "TransportData": {
+        "type": "object",
+        "description": "Datos de transporte de la guía de despacho (DTE 52): tipo de traslado, tipo de despacho, transportista, chofer, destino y datos de Aduana. Los campos de transporte y destino también se aceptan en otros tipos de documento; los de Aduana, sólo con transport_type 8 o 9. Con timber_enabled en true se incluyen los datos de origen de la madera que exige el SII (CONAF). Res. Ex. SII N°154 (vigente desde el 2026-11-01): tipo de traslado, patente, RUT del transportista, chofer (o transport_unknown_reason), destino con comuna, fecha y hora de salida y unidad de medida en cada línea pasan a ser obligatorios en la guía; hasta esa fecha la respuesta del batch sólo trae un aviso (warnings, code res154_*). Con emisores del facturador gratuito del SII (MiPyme), los datos de Aduana y el destino de la madera no están disponibles: la API responde 422; tipo de despacho, destino, salida, llegada, patente del carro y motivos se imprimen como texto en la primera línea del detalle porque el formulario del SII no tiene esos campos.",
+        "properties": {
+          "transport_type": {
+            "type": "string",
+            "description": "Tipo de traslado (IdDoc/IndTraslado). 1=Operación constituye venta, 2=Ventas por efectuar, 3=Consignaciones, 4=Entrega gratuita, 5=Traslados internos, 6=Otros traslados no venta, 7=Devolución de mercaderías, 8=Traslado para exportación (no venta), 9=Venta para exportación. Si no se envía, se usa 1.",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9"
+            ],
+            "default": "1",
+            "example": "1"
+          },
+          "dispatch_type": {
+            "type": "string",
+            "nullable": true,
+            "description": "Tipo de despacho (IdDoc/TipoDespacho). 1=Por cuenta del receptor (el cliente retira), 2=Por cuenta del emisor a instalaciones del cliente, 3=Por cuenta del emisor a otras instalaciones. Si no se envía, se emite 3. No se permite con transport_type 5 (422). Con emisores del facturador gratuito del SII (MiPyme) va como texto en la primera línea del detalle (su formulario no tiene el campo).",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "example": "2"
+          },
+          "transport_rut": {
+            "type": "string",
+            "nullable": true,
+            "description": "RUT de la empresa de transporte (Transporte/RUTTrans), formato 12345678-9. Si el dígito verificador es inválido se emite igual y la respuesta trae un aviso invalid_rut.",
+            "example": "76234567-6"
+          },
+          "transport_plate": {
+            "type": "string",
+            "nullable": true,
+            "description": "Patente del vehículo (Transporte/Patente). Se normaliza a mayúsculas sin guion ni espacios y queda en máximo 8 caracteres.",
+            "example": "PJRL69"
+          },
+          "driver_rut": {
+            "type": "string",
+            "nullable": true,
+            "description": "RUT del chofer (Transporte/Chofer/RUTChofer). Si el dígito verificador es inválido se emite igual y la respuesta trae un aviso invalid_rut. Se envía junto con driver_name, o ninguno de los dos (422 si falta uno).",
+            "example": "12345678-5"
+          },
+          "driver_name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nombre completo del chofer (Transporte/Chofer/NombreChofer). Se trunca a 30 caracteres en el DTE. Se envía junto con driver_rut, o ninguno de los dos (422 si falta uno).",
+            "example": "Juan Pérez"
+          },
+          "destination_address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 70,
+            "description": "Dirección de destino (Transporte/DirDest). Se informa cuando el destino es distinto de la dirección del receptor. Con emisores del facturador gratuito del SII (MiPyme) va como texto en la primera línea del detalle (su formulario no tiene el campo).",
+            "example": "Aeropuerto Arturo Merino Benitez"
+          },
+          "destination_district": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20,
+            "description": "Comuna de destino (Transporte/CmnaDest). Con emisores del facturador gratuito del SII (MiPyme) va como texto en la primera línea del detalle (su formulario no tiene el campo).",
+            "example": "Pudahuel"
+          },
+          "destination_city": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20,
+            "description": "Ciudad de destino (Transporte/CiudadDest). Con emisores del facturador gratuito del SII (MiPyme) va como texto en la primera línea del detalle (su formulario no tiene el campo).",
+            "example": "Santiago"
+          },
+          "transfer_issuer_code": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "description": "Quién realiza el traslado de exportación (Emisor/GuiaExport/CdgTraslado): 1=Exportador, 2=Agente de Aduana, 3=Vendedor, 4=Contribuyente autorizado expresamente por el SII. Sólo con transport_type 8 o 9 (422 en otro caso); obligatorio con 8 o 9 en el facturador de mercado (sin él el SII acepta la guía con reparo HED-2-804). No disponible para emisores del facturador gratuito del SII (422).",
+            "example": "1"
+          },
+          "authorization_resolution_number": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "description": "Número de la resolución del SII que autoriza al contribuyente a emitir la guía de exportación (Emisor/GuiaExport/FolioAut). Obligatorio con transfer_issuer_code 4 y no permitido con otro código (422).",
+            "example": 1234
+          },
+          "authorization_resolution_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Fecha de la resolución del SII que autoriza al contribuyente (Emisor/GuiaExport/FchAut), formato YYYY-MM-DD. Obligatoria con transfer_issuer_code 4 y no permitida con otro código (422).",
+            "example": "2024-03-01"
+          },
+          "departure_port_code": {
+            "type": "string",
+            "nullable": true,
+            "description": "Puerto de embarque (Aduana/CodPtoEmbarque). Código o nombre exacto de la tabla de puertos de Aduana del SII (ej: 992 o AEROP.A.M.BENITEZ; 906=SAN ANTONIO, 905=VALPARAISO). Sólo con transport_type 8 o 9 (422 en otro caso); obligatorio con 8 o 9 en el facturador de mercado. No disponible para emisores del facturador gratuito del SII (422).",
+            "example": "992"
+          },
+          "arrival_port_code": {
+            "type": "string",
+            "nullable": true,
+            "description": "Puerto de desembarque (Aduana/CodPtoDesemb). Código o nombre exacto de la tabla de puertos de Aduana del SII (ej: 134=NEW YORK, 292=SANTOS). Sólo con transport_type 8 o 9 (422 en otro caso); obligatorio con 8 o 9 en el facturador de mercado. No disponible para emisores del facturador gratuito del SII (422).",
+            "example": "134"
+          },
+          "gross_weight": {
+            "type": "string",
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^\\d{1,10}(\\.\\d{1,2})?$",
+            "description": "Peso bruto de la carga (Aduana/PesoBruto), mayor a 0 y con hasta 2 decimales. Sólo con transport_type 8 o 9 (422 en otro caso); obligatorio con 8 o 9 en el facturador de mercado. No disponible para emisores del facturador gratuito del SII (422).",
+            "example": "1414.00"
+          },
+          "gross_weight_unit_code": {
+            "type": "string",
+            "nullable": true,
+            "description": "Unidad del peso bruto (Aduana/CodUnidPesoBruto), según la tabla de unidades de medida de Aduana del SII (ej: 6=KN). Sólo con transport_type 8 o 9 (422 en otro caso); obligatorio con 8 o 9 en el facturador de mercado. No disponible para emisores del facturador gratuito del SII (422).",
+            "example": "6"
+          },
+          "total_packages": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "description": "Total de bultos (Aduana/TotBultos), mayor a 0. Si se envía, package_type_code es obligatorio. Sólo con transport_type 8 o 9 (422 en otro caso). No disponible para emisores del facturador gratuito del SII (422).",
+            "example": 3
+          },
+          "package_type_code": {
+            "type": "string",
+            "nullable": true,
+            "description": "Tipo de bulto (Aduana/TipoBultos/CodTpoBultos), según la tabla de tipos de bulto de Aduana del SII (ej: 22=CAJA DE CARTON). Obligatorio si se envía total_packages. Sólo con transport_type 8 o 9 (422 en otro caso). No disponible para emisores del facturador gratuito del SII (422).",
+            "example": "22"
+          },
+          "timber_enabled": {
+            "type": "boolean",
+            "description": "Si es true, la guía incluye los datos de origen de la madera para CONAF.",
+            "default": false,
+            "example": false
+          },
+          "comuna_rol": {
+            "type": "string",
+            "nullable": true,
+            "description": "Código de comuna del SII del rol del predio de origen.",
+            "example": "13101"
+          },
+          "manzana_rol": {
+            "type": "string",
+            "nullable": true,
+            "description": "Manzana del rol del predio de origen.",
+            "example": "12"
+          },
+          "predio_rol": {
+            "type": "string",
+            "nullable": true,
+            "description": "Predio del rol del predio de origen.",
+            "example": "345"
+          },
+          "geo_ref_system": {
+            "type": "string",
+            "nullable": true,
+            "description": "Código del sistema de referencia geográfica (ej: 1 = WGS84).",
+            "example": "1"
+          },
+          "latitude": {
+            "type": "string",
+            "nullable": true,
+            "description": "Latitud del origen de la madera, como string (normalmente con dos decimales, según el SII).",
+            "example": "-33.45"
+          },
+          "longitude": {
+            "type": "string",
+            "nullable": true,
+            "description": "Longitud del origen de la madera, como string (normalmente con dos decimales, según el SII).",
+            "example": "-70.65"
+          },
+          "conaf_plan_code": {
+            "type": "string",
+            "nullable": true,
+            "description": "Código del plan de manejo forestal de CONAF.",
+            "example": "PM-2024-001"
+          },
+          "trailer_plate": {
+            "type": "string",
+            "nullable": true,
+            "description": "Patente del carro o remolque (Transporte/PatenteCarro), cuando el vehículo lleva uno. Se normaliza igual que transport_plate: mayúsculas, sin guion ni espacios, máximo 8 caracteres. Res. Ex. SII N°154.",
+            "example": "JK1234"
+          },
+          "departure_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Fecha de inicio del traslado (Transporte/FchSalida), AAAA-MM-DD. Res. Ex. SII N°154: obligatoria en la guía desde el 2026-11-01.",
+            "example": "2026-11-02"
+          },
+          "departure_time": {
+            "type": "string",
+            "nullable": true,
+            "description": "Hora de inicio del traslado (Transporte/HraSalida), HH:MM (también se acepta HH:MM:SS). Res. Ex. SII N°154: obligatoria en la guía desde el 2026-11-01.",
+            "example": "08:30"
+          },
+          "arrival_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Fecha estimada de llegada (Transporte/FchLlegada), AAAA-MM-DD. No puede ser anterior a departure_date (422).",
+            "example": "2026-11-02"
+          },
+          "transfer_reason": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Motivo del traslado. Res. Ex. SII N°154: en un traslado que no es venta (transport_type distinto de 1 y 9) permite omitir el precio unitario de las líneas. Se imprime en el detalle del documento.",
+            "example": "Traslado a bodega central para reposición de stock"
+          },
+          "transport_unknown_reason": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Declaración expresa de que no se conocen los datos del transporte (patente, RUT del transportista, chofer) y por qué. Res. Ex. SII N°154 y nota 4 del Formato DTE 2026-02: desde el 2026-11-01 la guía se rechaza sin patente, transportista y chofer salvo que venga esta declaración. Se imprime en el detalle del documento.",
+            "example": "El cliente retira con transporte propio no informado"
+          },
+          "destination_commune_role": {
+            "type": "string",
+            "pattern": "^\\d{1,6}$",
+            "description": "Rol predial de destino de la madera: comuna (ManejoMadera/ComunaRolDestino). Sólo con timber_enabled en true y emisor del facturador de mercado; Res. Ex. SII N°75 de 2024, obligatorio desde el 2026-11-01.",
+            "example": "13101"
+          },
+          "destination_block_role": {
+            "type": "string",
+            "pattern": "^\\d{1,6}$",
+            "description": "Rol predial de destino de la madera: manzana (ManejoMadera/MnzRolDestino). Sólo con timber_enabled en true y emisor del facturador de mercado.",
+            "example": "1234"
+          },
+          "destination_property_role": {
+            "type": "string",
+            "pattern": "^\\d{1,6}$",
+            "description": "Rol predial de destino de la madera: predio (ManejoMadera/PrdRolDestino). Sólo con timber_enabled en true y emisor del facturador de mercado.",
+            "example": "56"
+          },
+          "work_execution_notice": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Número del aviso de ejecución de faena de CONAF (ManejoMadera/AvisoEjecucionFaena). Sólo con timber_enabled en true y emisor del facturador de mercado.",
+            "example": "AEF-2026-0457"
+          },
+          "destination_latitude": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "Latitud del destino de la madera (ManejoMadera/LatitudDestinoMadera). Sólo con timber_enabled en true y emisor del facturador de mercado.",
+            "example": "-36.82"
+          },
+          "destination_longitude": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "Longitud del destino de la madera (ManejoMadera/LongitudDestinoMadera). Sólo con timber_enabled en true y emisor del facturador de mercado.",
+            "example": "-73.05"
+          }
+        }
+      },
+      "ExportData": {
+        "type": "object",
+        "description": "Datos específicos para facturas de exportación (DTE 110) y notas de crédito de exportación (DTE 112). Solo requerido cuando se selecciona uno de estos tipos de documento.",
+        "properties": {
+          "tax_id_receptor": {
+            "type": "string",
+            "description": "Identificación tributaria del receptor en el país de destino"
+          },
+          "destination_country_code": {
+            "type": "string",
+            "description": "Código de país del SII del destino final de la mercadería (Aduana/CodPaisDestin). No es código ISO 3166-1. Si no se envían receiver_country_code ni receiver_nationality_code, también es el país y la nacionalidad del receptor. Ver /user-guide/export-countries",
+            "example": "225"
+          },
+          "receiver_country_code": {
+            "type": "string",
+            "description": "Código de país del SII donde está el receptor (Aduana/CodPaisRecep), cuando es distinto del destino, por ejemplo en una triangulación. Opcional: si no se envía, se usa destination_country_code. Misma tabla que destination_country_code.",
+            "example": "515"
+          },
+          "receiver_nationality_code": {
+            "type": "string",
+            "description": "Código de país del SII de la nacionalidad del receptor (Receptor/Extranjero/Nacionalidad). Opcional: si no se envía, se usa receiver_country_code y, si tampoco viene, destination_country_code. Misma tabla que destination_country_code.",
+            "example": "515"
+          },
+          "currency_code": {
+            "type": "string",
+            "description": "Código de moneda del SII (tabla de Aduana). No es código ISO 4217. Ver /user-guide/export-currencies",
+            "example": "13"
+          },
+          "exchange_rate": {
+            "type": "string",
+            "description": "Tipo de cambio aplicado",
+            "example": "800.50"
+          },
+          "departure_port_code": {
+            "type": "string",
+            "description": "Código del puerto de embarque"
+          },
+          "arrival_port_code": {
+            "type": "string",
+            "description": "Código del puerto de desembarque"
+          },
+          "departure_port_name": {
+            "type": "string",
+            "description": "Nombre del puerto de embarque"
+          },
+          "arrival_port_name": {
+            "type": "string",
+            "description": "Nombre del puerto de desembarque"
+          },
+          "total_packages": {
+            "type": "string",
+            "description": "Número total de bultos"
+          },
+          "sale_mode_code": {
+            "type": "string",
+            "description": "Código de modalidad de venta"
+          },
+          "sale_clause_code": {
+            "type": "string",
+            "description": "Cláusula de venta / Incoterm (CodClauVenta del DTE). No confundir con sale_mode_code, que es la modalidad de venta. Se acepta el código del SII o el nombre del Incoterm: 1=CIF, 2=CFR, 3=EXW, 4=FAS, 5=FOB, 6=S/CL, 8=OTROS, 9=DDP, 10=FCA, 11=CPT, 12=CIP, 17=DAT, 18=DAP.",
+            "example": "5"
+          },
+          "export_payment_method_code": {
+            "type": "string",
+            "description": "Forma de pago de exportación (FmaPagExp del DTE). No es header.payment_method, que no aplica a exportación. Se acepta el código del SII o el nombre: 1=COB1, 2=COBRANZA, 11=ACRED, 12=CBOF, 21=S/PAGO, 32=ANTICIPO, 50=ANT/COB, 60=ANT/CRED, 80=S/PAGO/COB. Si no se envía, se emite 21 (sin pago).",
+            "example": "11"
+          },
+          "export_type": {
+            "type": "string",
+            "description": "Tipo de exportación",
+            "default": "0"
+          }
+        }
+      },
+      "ScheduledDocumentDetailCreate": {
+        "type": "object",
+        "required": [
+          "item_name",
+          "quantity",
+          "unit_price"
+        ],
+        "properties": {
+          "item_name": {
+            "type": "string",
+            "description": "Nombre del producto o servicio",
+            "example": "Servicio mensual de consultoría"
+          },
+          "item_description": {
+            "type": "string",
+            "description": "Descripción del producto o servicio (opcional)",
+            "example": "Consultoría especializada en tecnología"
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Cantidad",
+            "minimum": 0.01,
+            "example": 1
+          },
+          "unit_price": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Precio unitario sin IVA (no puede ser negativo)",
+            "example": 100000
+          },
+          "unit": {
+            "type": "string",
+            "description": "Unidad de medida (opcional). Para UF/USD se asigna automáticamente.",
+            "example": "UN"
+          },
+          "item_code": {
+            "type": "string",
+            "description": "Código del ítem",
+            "nullable": true,
+            "example": "PROD-001"
+          },
+          "item_type_code": {
+            "type": "string",
+            "description": "Código de tipo de ítem",
+            "nullable": true,
+            "example": "1"
+          }
+        }
+      },
+      "SyncStatusType": {
+        "type": "object",
+        "description": "Última actualización de un tipo de scrape para la entidad",
+        "properties": {
+          "scrape_type": {
+            "type": "string",
+            "enum": [
+              "ISSUED_DOCS",
+              "RECEIVED_DOCS",
+              "RECEIVED_HONORARY_BILLS",
+              "THIRD_PARTY_HONORARY",
+              "EMITTED_HONORARY_BILLS",
+              "PURCHASE_BOOK",
+              "SALE_BOOK",
+              "BOOK_SUMMARY"
+            ],
+            "description": "Tipo de scrape: ISSUED_DOCS (facturas emitidas), RECEIVED_DOCS (facturas recibidas), RECEIVED_HONORARY_BILLS (boletas de honorarios recibidas), THIRD_PARTY_HONORARY (boletas de honorarios de terceros), EMITTED_HONORARY_BILLS (boletas de honorarios emitidas), PURCHASE_BOOK (libro de compras), SALE_BOOK (libro de ventas), BOOK_SUMMARY (resumen de libro de compras/ventas).",
+            "example": "ISSUED_DOCS"
+          },
+          "last_success_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Fecha/hora de la última sincronización exitosa de este tipo. null si nunca ha cargado con éxito.",
+            "example": "2026-07-20T06:12:41Z"
+          },
+          "last_status": {
+            "type": "string",
+            "enum": [
+              "in_progress",
+              "completed",
+              "failed"
+            ],
+            "description": "Estado de la última ejecución de este tipo de scrape",
+            "example": "completed"
+          }
+        }
+      },
+      "SyncRequest": {
+        "type": "object",
+        "description": "Solicitud de sincronización a demanda (recurso asíncrono)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ID de la solicitud Id opaco (eid_...); la entrada acepta también el entero.",
+            "example": "eid_NDgyMTM6c2lnbmF0dXJl"
+          },
+          "master_entity_id": {
+            "type": "string",
+            "description": "ID entero de la entidad sincronizada Id opaco (eid_...); la entrada acepta también el entero.",
+            "example": "eid_NDgyMTM6c2lnbmF0dXJl"
+          },
+          "requested_types": {
+            "type": "array",
+            "description": "Tipos de scrape pedidos. Lista vacía = todos los tipos habilitados para la entidad.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ISSUED_DOCS",
+                "RECEIVED_DOCS",
+                "RECEIVED_HONORARY_BILLS",
+                "THIRD_PARTY_HONORARY",
+                "EMITTED_HONORARY_BILLS",
+                "PURCHASE_BOOK",
+                "SALE_BOOK",
+                "BOOK_SUMMARY"
+              ]
+            },
+            "example": [
+              "ISSUED_DOCS",
+              "RECEIVED_DOCS"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "description": "Estado de la solicitud: pending (creada, en cola), processing (scrapes corriendo), completed (todos los tipos terminaron OK), failed (al menos un tipo falló).",
+            "example": "pending"
+          },
+          "webhook_url": {
+            "type": "string",
+            "description": "URL registrada para notificar al completar. String vacío si no se registró webhook.",
+            "example": "https://miapp.cl/webhooks/cauze-sync"
+          },
+          "results": {
+            "type": "object",
+            "description": "Resultado por tipo de scrape al terminar. Las claves son los scrape_type ejecutados y cada valor es un objeto con `success` (boolean) más contadores como `new_documents`, o `error` si falló. Objeto vacío mientras la solicitud está pending/processing.",
+            "additionalProperties": {
+              "type": "object"
+            },
+            "example": {
+              "ISSUED_DOCS": {
+                "success": true,
+                "new_documents": 3
+              },
+              "RECEIVED_DOCS": {
+                "success": true,
+                "new_documents": 0
+              }
+            }
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Fecha/hora en que terminó de procesarse. null mientras está pending/processing.",
+            "example": "2026-07-20T14:34:12Z"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha/hora de creación de la solicitud",
+            "example": "2026-07-20T14:30:00Z"
+          }
+        }
+      },
+      "LiquidationCommission": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "description": "Comisión u otro cargo que retiene el mandatario en una liquidación-factura (bloque Comisiones del DTE 43).",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "commission",
+              "other"
+            ],
+            "default": "commission",
+            "description": "commission (comisión) u other (otro cargo)."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Glosa.",
+            "example": "Comisión 5%"
+          },
+          "net_amount": {
+            "type": "integer",
+            "default": 0,
+            "description": "Monto neto afecto: lleva IVA 19%.",
+            "example": 70000
+          },
+          "exempt_amount": {
+            "type": "integer",
+            "default": 0,
+            "description": "Monto exento.",
+            "example": 0
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "API Key para autenticación. Debe proporcionarse en el header Authorization con el formato: 'Api-Key YOUR-API-KEY' (incluye el prefijo 'Api-Key ' seguido de tu API key)"
+      }
+    }
+  }
+}

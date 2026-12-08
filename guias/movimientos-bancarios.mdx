@@ -1,0 +1,145 @@
+---
+title: 'Leer movimientos bancarios de tus clientes por API'
+sidebarTitle: 'Leer movimientos bancarios'
+description: 'Conecta el banco de cada cliente con Cauze Connect y lee sus abonos y cargos por la API v2: sesión, webhook connection.active, movimientos con RUT y razón social de la contraparte, sync por cursor y aviso document.paid.'
+keywords: ['api bancaria chile', 'movimientos bancarios api', 'cauze link banco', 'conciliación bancaria api', 'cartola api']
+---
+
+Esta guía conecta el banco de un cliente de tu SaaS y lee sus movimientos desde tu backend. La clave del banco la escribe tu cliente dentro de Cauze Connect: tu sistema nunca la ve y solo guarda un `connection_id` (`cred_…`). La conexión es de solo lectura: no puede mover dinero.
+
+## Bancos disponibles en Cauze Connect
+
+Banco de Chile, Santander, BancoEstado, BCI, Itaú, Scotiabank, Security, BICE y Falabella. Para cuentas de empresa y de persona.
+
+## 1. Abre una sesión con `banking`
+
+Desde tu backend, con tu API key. Si ya conoces el RUT de la empresa, mándalo como `tax_id` y el widget no lo vuelve a pedir.
+
+```bash
+curl -X POST https://api.cauze.ai/v2/connect-sessions/ \
+  -H "Authorization: Api-Key $CAUZE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "capabilities": ["banking"],
+    "app_name": "Mi SaaS",
+    "tax_id": "76.543.210-3",
+    "external_customer_id": "cus_912"
+  }'
+```
+
+La respuesta trae un `client_token` de un solo uso que dura 30 minutos. Con una API key de sandbox la sesión es de sandbox y nada toca un banco real.
+
+## 2. Abre el widget en tu frontend
+
+```html
+<iframe src="https://cauze.ai/connect?token=cst_9f2b…"
+        width="460" height="660" frameborder="0"></iframe>
+```
+
+Tu cliente elige su banco, escribe el RUT de la persona que entra a la cuenta y su clave. El widget espera la respuesta del banco y le muestra sus cuentas. El detalle de eventos (`open`, `success`, `exit`) está en [Cauze Connect](/api-reference/v2/connect/cauze-connect).
+
+## 3. Confirma la conexión por webhook
+
+`success` en el widget solo mueve tu interfaz. La confirmación llega a tu backend:
+
+| Evento | Qué significa |
+|---|---|
+| `connection.active` | El banco aceptó la clave y listó las cuentas. Guarda el `connection_id` y el `company_id` |
+| `connection.requires_action` | La clave no sirvió. El widget deja reintentar |
+
+```json
+{
+  "event": "connection.active",
+  "data": {
+    "connection_id": "cred_5028174639201",
+    "company_id": "ment_4829301923847",
+    "type": "bank",
+    "status": "active",
+    "external_customer_id": "cus_912"
+  }
+}
+```
+
+Suscríbete a estos eventos con [`POST /v2/webhooks/`](/api-reference/v2/webhooks-pages/create). Responde 2xx y procesa después: el mismo aviso puede llegar dos veces.
+
+## 4. Lee los movimientos
+
+Primero lista las cuentas de la conexión con el `connection_id` que guardaste en el paso 3 (o todas las de la empresa con `company_id`):
+
+```bash
+curl "https://api.cauze.ai/v2/bank-accounts/?connection_id=cred_5028174639201" \
+  -H "Authorization: Api-Key $CAUZE_API_KEY"
+```
+
+Después lee los movimientos de cada cuenta, filtrando por fecha con `since` y `until`:
+
+```bash
+curl "https://api.cauze.ai/v2/bank-accounts/bacc_7310482956172/movements/?since=2026-10-01" \
+  -H "Authorization: Api-Key $CAUZE_API_KEY"
+```
+
+<Note>La primera lectura de la cartola no es instantánea: termina unos minutos después de `connection.active`. Si consultas justo al conectar, la lista puede venir vacía.</Note>
+
+```json
+{
+  "data": [
+    {
+      "id": "move_9f2a7c1b8e4d0",
+      "account_id": "bacc_7310482956172",
+      "company_id": "ment_4829301923847",
+      "amount": 595000,
+      "direction": "inbound",
+      "currency": "CLP",
+      "status": "posted",
+      "transaction_date": "2026-10-14",
+      "description": "0765432103 PAGO PROVEEDOR",
+      "balance_after": 12016781,
+      "counterparty": { "tax_id": "76.543.210-3", "name": "COMERCIAL EJEMPLO SPA" }
+    }
+  ],
+  "meta": { "page": 1, "page_size": 50, "total": 1, "total_pages": 1 },
+  "links": { "next": null, "prev": null }
+}
+```
+
+- `direction` es `inbound` para los abonos (entradas de dinero) y `outbound` para los cargos (salidas). `amount` siempre viene en positivo.
+- `counterparty` trae el RUT (`tax_id`) y la razón social (`name`) de quien pagó o recibió el dinero, cuando el banco o la glosa lo identifican.
+- La paginación sigue `links.next` hasta que venga `null`.
+
+## Mantén una copia al día
+
+Para no volver a leer rangos completos, usa [`GET /v2/movements/sync/`](/api-reference/v2/movements/sync). Sin cursor recorre la historia visible; cada respuesta trae `added`, `modified`, `removed` y un `next_cursor`. Guarda el cursor y en la siguiente llamada recibes solo lo que cambió:
+
+```bash
+curl "https://api.cauze.ai/v2/movements/sync/?cursor=$CURSOR&limit=500" \
+  -H "Authorization: Api-Key $CAUZE_API_KEY"
+```
+
+Mientras `has_more` sea `true`, sigue llamando con el nuevo `next_cursor`. Si el cursor es muy antiguo la API responde `410 cursor_expired`: vuelve a sincronizar sin cursor.
+
+## Cada cuánto se actualizan
+
+Cauze sincroniza las cuentas conectadas cada hora y deduplica los movimientos, así que leer dos veces el mismo rango no trae repetidos.
+
+<Note>Los movimientos también existen como documentos de pago (tipo `100` abonos y `101` cargos) en `GET /v2/documents/?dte_type__code__in=100,101`. Ese camino se mantiene para las integraciones existentes, pero para leer el banco usa la API de movimientos: trae la contraparte, la glosa y el saldo.</Note>
+
+## 5. Entérate cuando una factura queda pagada
+
+Cuando un abono se concilia con una factura emitida, Cauze envía `document.paid` con la factura pagada. Si la conciliación se revierte, llega `document.unpaid`. Así tu sistema marca la factura como cobrada sin cruzar montos por su cuenta. Detalle de los payloads en la [guía de webhooks](/user-guide/webhooks).
+
+## Cortar la conexión
+
+[`DELETE /v2/connections/{connection_id}/`](/api-reference/v2/connections/delete) la deja `inactive` y suelta la clave. Para listar las conexiones de tus clientes usa [`GET /v2/connections/`](/api-reference/v2/connections/list).
+
+## Precio
+
+La lectura bancaria cuesta **0,35 UF al mes por banco** conectado, más IVA, con movimientos sincronizados sin límite. El sandbox es gratis. Detalle en [Precios](/precios).
+
+<CardGroup cols={2}>
+  <Card title="Leer el SII por API" icon="file-lines" href="/guias/lectura-sii">
+    Registro de compras y ventas, DTE emitidos y recibidos y boletas de honorarios.
+  </Card>
+  <Card title="Cauze Connect" icon="link" href="/api-reference/v2/connect/cauze-connect">
+    Sesión, widget, eventos y confirmación por webhook.
+  </Card>
+</CardGroup>

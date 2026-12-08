@@ -1,0 +1,602 @@
+{
+    "paths": {
+        "/webhooks": {
+            "get": {
+                "operationId": "listWebhooks",
+                "tags": [
+                    "Webhooks"
+                ],
+                "security": [
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "summary": "Listar webhooks",
+                "description": "Obtiene la lista de webhooks configurados para las entidades accesibles del usuario autenticado. Si se proporciona master_entity_id, filtra solo los webhooks de esa entidad.",
+                "parameters": [
+                    {
+                        "name": "master_entity_id",
+                        "in": "query",
+                        "description": "ID de la entidad maestra para filtrar webhooks. Opcional. Si no se proporciona, retorna webhooks de todas las entidades accesibles del usuario autenticado.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 123
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lista de webhooks obtenida exitosamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Webhook"
+                                    }
+                                },
+                                "example": [
+                                    {
+                                        "id": 1,
+                                        "url": "https://mi-sistema.com/webhook",
+                                        "events": [
+                                            "document.issued",
+                                            "document.delivered"
+                                        ],
+                                        "events_display": [
+                                            "Emitido",
+                                            "Entregado"
+                                        ],
+                                        "secret": "mi-clave-secreta",
+                                        "is_active": true,
+                                        "last_status_code": 200,
+                                        "last_sent_at": "2025-01-13T10:30:00Z",
+                                        "success_rate": 95.5,
+                                        "last_delivery": {
+                                            "id": 123,
+                                            "event": "document.issued",
+                                            "is_success": true,
+                                            "status_code": 200,
+                                            "sent_at": "2025-01-13T10:30:00Z",
+                                            "document_id": 456
+                                        },
+                                        "created_at": "2025-01-01T09:00:00Z",
+                                        "updated_at": "2025-01-13T10:30:00Z"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Usuario no autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Usuario sin acceso a entidades",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "createWebhook",
+                "tags": [
+                    "Webhooks"
+                ],
+                "security": [
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "summary": "Crear webhook",
+                "description": "Crea un nuevo webhook para una entidad específica del usuario autenticado.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookCreate"
+                            },
+                            "example": {
+                                "master_entity_id": 123,
+                                "url": "https://mi-sistema.com/webhook/callback",
+                                "events": [
+                                    "document.issued",
+                                    "document.delivered",
+                                    "document.rejected"
+                                ],
+                                "secret": "mi-clave-secreta-super-segura",
+                                "is_active": true,
+                                "environment": "production",
+                                "api_version": 2
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Webhook creado exitosamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Webhook"
+                                },
+                                "example": {
+                                    "id": 1,
+                                    "url": "https://mi-sistema.com/webhook/callback",
+                                    "events": [
+                                        "document.issued",
+                                        "document.delivered",
+                                        "document.rejected"
+                                    ],
+                                    "events_display": [
+                                        "Emitido",
+                                        "Entregado",
+                                        "Rechazado SII"
+                                    ],
+                                    "secret": "mi-clave-secreta-super-segura",
+                                    "is_active": true,
+                                    "last_status_code": null,
+                                    "last_sent_at": null,
+                                    "success_rate": 0,
+                                    "last_delivery": null,
+                                    "created_at": "2025-01-13T11:00:00Z",
+                                    "updated_at": "2025-01-13T11:00:00Z",
+                                    "environment": "production",
+                                    "api_version": 2
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Datos inválidos",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Usuario no autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Usuario sin acceso a entidades",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "WebhookCreate": {
+                "type": "object",
+                "required": [
+                    "master_entity_id",
+                    "url",
+                    "events"
+                ],
+                "properties": {
+                    "master_entity_id": {
+                        "type": "integer",
+                        "description": "ID de la entidad maestra para la cual se crea el webhook",
+                        "example": 123
+                    },
+                    "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "URL del endpoint que recibirá las notificaciones"
+                    },
+                    "events": {
+                        "type": "array",
+                        "description": "Lista de eventos a notificar",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "document.issued",
+                                "document.delivered",
+                                "document.rejected",
+                                "document.trace_updated",
+                                "document.paid",
+                                "document.unpaid",
+                                "document.cancelled"
+                            ]
+                        },
+                        "minItems": 1
+                    },
+                    "secret": {
+                        "type": "string",
+                        "description": "Clave secreta para verificar la autenticidad de las notificaciones",
+                        "maxLength": 255
+                    },
+                    "is_active": {
+                        "type": "boolean",
+                        "description": "Si el webhook está activo",
+                        "default": true
+                    },
+                    "environment": {
+                        "type": "string",
+                        "enum": [
+                            "both",
+                            "production",
+                            "sandbox"
+                        ],
+                        "default": "both",
+                        "description": "De qué ambiente recibe eventos de documentos: `both` (default), `production` o `sandbox`. Los eventos que no son de documento (credenciales, folios, cobros, programados) se entregan como producción."
+                    },
+                    "api_version": {
+                        "type": "integer",
+                        "enum": [
+                            1,
+                            2
+                        ],
+                        "default": 1,
+                        "description": "Formato de los identificadores que viajan en el payload. `2`: todos los ids son public_id (`docu_…` documento, `ment_…` emisor/receptor, `scdo_…` programado, `fir_…` solicitud de folios, `dowe_…` webhook). `1`: ids enteros, el contrato de la API v1. Si se omite, el default sigue la ruta de creación: `/v2/webhooks/` crea en 2 y `/v1/webhooks/` crea en 1 (desde la plataforma, la versión que ya usa la empresa). Los webhooks creados antes de octubre 2026 quedaron en `1`: súbelos con PATCH o desde la plataforma."
+                    }
+                }
+            },
+            "Webhook": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "description": "ID único del webhook"
+                    },
+                    "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "URL del endpoint que recibe las notificaciones"
+                    },
+                    "events": {
+                        "type": "array",
+                        "description": "Lista de eventos configurados",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "document.issued",
+                                "document.delivered",
+                                "document.rejected",
+                                "document.trace_updated",
+                                "document.paid",
+                                "document.unpaid",
+                                "document.cancelled"
+                            ]
+                        }
+                    },
+                    "events_display": {
+                        "type": "array",
+                        "description": "Nombres legibles de los eventos",
+                        "items": {
+                            "type": "string"
+                        },
+                        "example": [
+                            "Emitido",
+                            "Entregado",
+                            "Rechazado SII"
+                        ]
+                    },
+                    "secret": {
+                        "type": "string",
+                        "description": "Clave secreta para verificar notificaciones",
+                        "nullable": true
+                    },
+                    "is_active": {
+                        "type": "boolean",
+                        "description": "Si el webhook está activo"
+                    },
+                    "last_status_code": {
+                        "type": "integer",
+                        "description": "Último código HTTP de respuesta",
+                        "nullable": true
+                    },
+                    "last_sent_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Fecha de último envío",
+                        "nullable": true
+                    },
+                    "success_rate": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "Tasa de éxito de entregas (0-100)",
+                        "minimum": 0,
+                        "maximum": 100
+                    },
+                    "last_delivery": {
+                        "type": "object",
+                        "description": "Información de la última entrega",
+                        "nullable": true,
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "description": "ID de la entrega"
+                            },
+                            "event": {
+                                "type": "string",
+                                "description": "Evento de la entrega"
+                            },
+                            "is_success": {
+                                "type": "boolean",
+                                "description": "Si la entrega fue exitosa"
+                            },
+                            "status_code": {
+                                "type": "integer",
+                                "description": "Código HTTP de respuesta"
+                            },
+                            "sent_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "Fecha y hora del envío"
+                            },
+                            "document_id": {
+                                "type": "integer",
+                                "description": "ID del documento"
+                            }
+                        }
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Fecha de creación"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Fecha de última actualización"
+                    },
+                    "environment": {
+                        "type": "string",
+                        "enum": [
+                            "both",
+                            "production",
+                            "sandbox"
+                        ],
+                        "description": "De qué ambiente recibe eventos de documentos: `both` (default), `production` o `sandbox`. Los eventos que no son de documento (credenciales, folios, cobros, programados) se entregan como producción."
+                    },
+                    "api_version": {
+                        "type": "integer",
+                        "enum": [
+                            1,
+                            2
+                        ],
+                        "description": "Formato de los identificadores que viajan en el payload. `2`: todos los ids son public_id (`docu_…` documento, `ment_…` emisor/receptor, `scdo_…` programado, `fir_…` solicitud de folios, `dowe_…` webhook). `1`: ids enteros, el contrato de la API v1. Si se omite, el default sigue la ruta de creación: `/v2/webhooks/` crea en 2 y `/v1/webhooks/` crea en 1 (desde la plataforma, la versión que ya usa la empresa). Los webhooks creados antes de octubre 2026 quedaron en `1`: súbelos con PATCH o desde la plataforma."
+                    }
+                }
+            },
+            "WebhookEvent": {
+                "type": "object",
+                "description": "Notificación enviada a la URL del webhook. Headers: `X-Pana-Event-Id`, `X-Pana-Event-Type`, `X-Pana-Timestamp`, `X-Pana-Delivery`, `X-Pana-Signature` (HMAC SHA-256 del cuerpo con el `secret`). Ver la guía de webhooks para el payload de cada evento.",
+                "properties": {
+                    "event": {
+                        "type": "string",
+                        "description": "Tipo de evento",
+                        "enum": [
+                            "document.issued",
+                            "document.delivered",
+                            "document.rejected",
+                            "document.trace_updated",
+                            "document.paid",
+                            "document.unpaid",
+                            "document.cancelled",
+                            "scheduled_document.created",
+                            "scheduled_document.updated",
+                            "scheduled_document.executed",
+                            "scheduled_document.failed",
+                            "folio_request.completed",
+                            "folio_request.failed",
+                            "folio_request.authorized_without_caf",
+                            "credential.validated",
+                            "credential.invalid",
+                            "webhook.test"
+                        ]
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Fecha y hora del evento (ISO 8601)"
+                    },
+                    "data": {
+                        "type": "object",
+                        "description": "Datos del evento. Para `document.*`:",
+                        "properties": {
+                            "id": {
+                                "oneOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "integer"
+                                    }
+                                ],
+                                "example": "docu_8371029384756",
+                                "description": "Id del documento: public_id `docu_…` con `api_version` 2 (default), entero con `api_version` 1."
+                            },
+                            "folio": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "date_issued": {
+                                "type": "string",
+                                "format": "date"
+                            },
+                            "amount_with_iva": {
+                                "type": "number",
+                                "nullable": true
+                            },
+                            "is_sandbox": {
+                                "type": "boolean"
+                            },
+                            "dte_type": {
+                                "type": "object",
+                                "properties": {
+                                    "code": {
+                                        "type": "string",
+                                        "example": "33"
+                                    },
+                                    "description": {
+                                        "type": "string"
+                                    }
+                                }
+                            },
+                            "sender": {
+                                "type": "object",
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "example": "ment_4829301923847",
+                                        "description": "public_id de la empresa (`api_version` 2); entero con `api_version` 1"
+                                    },
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "tax_id": {
+                                        "type": "string",
+                                        "example": "76.123.456-7"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                }
+                            },
+                            "receiver": {
+                                "type": "object",
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "example": "ment_7710084398120",
+                                        "description": "public_id de la empresa (`api_version` 2); entero con `api_version` 1"
+                                    },
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "tax_id": {
+                                        "type": "string",
+                                        "example": "76.123.456-7"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                },
+                                "nullable": true
+                            },
+                            "document_total": {
+                                "type": "object",
+                                "nullable": true
+                            },
+                            "details": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object"
+                                }
+                            },
+                            "references": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object"
+                                }
+                            },
+                            "xml_file": {
+                                "type": "string",
+                                "format": "uri",
+                                "nullable": true,
+                                "description": "URL del XML (presigned)"
+                            },
+                            "pdf_file": {
+                                "type": "string",
+                                "format": "uri",
+                                "nullable": true,
+                                "description": "URL del PDF (presigned, solo en `document.issued`)"
+                            }
+                        }
+                    }
+                }
+            },
+            "WebhookUpdate": {
+                "type": "object",
+                "description": "Campos editables de un webhook. Todos opcionales (PATCH).",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "URL del endpoint que recibirá las notificaciones"
+                    },
+                    "events": {
+                        "type": "array",
+                        "description": "Lista de eventos a notificar",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "document.issued",
+                                "document.delivered",
+                                "document.rejected",
+                                "document.trace_updated",
+                                "document.paid",
+                                "document.unpaid",
+                                "document.cancelled"
+                            ]
+                        },
+                        "minItems": 1
+                    },
+                    "secret": {
+                        "type": "string",
+                        "description": "Clave secreta para verificar la autenticidad de las notificaciones",
+                        "maxLength": 255
+                    },
+                    "is_active": {
+                        "type": "boolean",
+                        "description": "Si el webhook está activo",
+                        "default": true
+                    },
+                    "environment": {
+                        "type": "string",
+                        "enum": [
+                            "both",
+                            "production",
+                            "sandbox"
+                        ],
+                        "default": "both",
+                        "description": "De qué ambiente recibe eventos de documentos: `both` (default), `production` o `sandbox`. Los eventos que no son de documento (credenciales, folios, cobros, programados) se entregan como producción."
+                    },
+                    "api_version": {
+                        "type": "integer",
+                        "enum": [
+                            1,
+                            2
+                        ],
+                        "default": 1,
+                        "description": "Formato de los identificadores que viajan en el payload. `2`: todos los ids son public_id (`docu_…` documento, `ment_…` emisor/receptor, `scdo_…` programado, `fir_…` solicitud de folios, `dowe_…` webhook). `1`: ids enteros, el contrato de la API v1. Si se omite, el default sigue la ruta de creación: `/v2/webhooks/` crea en 2 y `/v1/webhooks/` crea en 1 (desde la plataforma, la versión que ya usa la empresa). Los webhooks creados antes de octubre 2026 quedaron en `1`: súbelos con PATCH o desde la plataforma."
+                    }
+                }
+            }
+        }
+    }
+}

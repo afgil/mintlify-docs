@@ -1,44 +1,180 @@
 ---
-title: "Quickstart"
-description: "Emite tu primer documento con la API de Cauze."
+title: 'Tu primera llamada a la API de facturación electrónica en 2 minutos'
+sidebarTitle: 'Tu primera llamada en 2 minutos'
+description: 'Crea una API key de sandbox gratis en cauze.ai, haz tu primera llamada a la API de Cauze y emite una factura electrónica de prueba (DTE 33) sin tocar el SII.'
+keywords: ['api facturación electrónica chile', 'sandbox', 'quickstart', 'primera llamada', 'api sii', 'dte']
 ---
 
-## 1. Crea tu cuenta y una API key
+En dos minutos vas a tener una API key de sandbox, una respuesta real de la API de Cauze y una factura electrónica de prueba creada. Sandbox es gratis y **nunca envía nada al SII**.
 
-Entra a [la consola](https://cauze.ai/signup), crea tu cuenta y genera una **API key de sandbox** en la sección *API keys*. La key completa se muestra una sola vez: guárdala.
+<Info>
+Todo lo que necesitas es un correo. No hace falta tarjeta, certificado digital ni la clave del SII de ninguna empresa para esta guía.
+</Info>
 
-## 2. Autentica
+## 1. Crea tu API key de sandbox
 
-Todas las llamadas usan el header `Authorization: Api-Key`.
+1. Entra a [cauze.ai/console](https://cauze.ai/console) e inicia sesión con tu correo.
+2. Abre **API Keys** y crea una key. Las keys nuevas **nacen en modo sandbox**: no emiten documentos reales hasta que tú lo decidas.
+3. Cópiala y guárdala en una variable de entorno. Se muestra una sola vez.
 
-<CodeGroup>
-```bash cURL
-curl https://api.cauze.ai/api/v2/documents/ \
-  -H "Authorization: Api-Key TU_API_KEY"
+```bash
+export CAUZE_API_KEY="pega_aqui_tu_api_key"
 ```
 
-```js Node
-const r = await fetch("https://api.cauze.ai/api/v2/documents/", {
-  headers: { Authorization: "Api-Key TU_API_KEY" },
-});
-const data = await r.json();
+<Warning>
+La API key va en tu backend, nunca en el navegador ni en un repositorio público.
+</Warning>
+
+## 2. Haz tu primera llamada
+
+Consulta la [nómina pública de empresas del SII](/api-reference/v2/free-databases/companies-search). Es una base gratuita: funciona con cualquier key, de sandbox o de producción, y no consume cupo.
+
+<CodeGroup>
+
+```bash curl
+curl "https://api.cauze.ai/v2/sii-companies/?size=mediana&district=LAS%20CONDES&page_size=3" \
+  -H "Authorization: Api-Key $CAUZE_API_KEY"
+```
+
+```javascript Node.js
+const res = await fetch(
+  "https://api.cauze.ai/v2/sii-companies/?size=mediana&district=LAS%20CONDES&page_size=3",
+  { headers: { Authorization: `Api-Key ${process.env.CAUZE_API_KEY}` } }
+);
+console.log(await res.json());
 ```
 
 ```python Python
-import requests
-r = requests.get(
-    "https://api.cauze.ai/api/v2/documents/",
-    headers={"Authorization": "Api-Key TU_API_KEY"},
+import os, requests
+
+res = requests.get(
+    "https://api.cauze.ai/v2/sii-companies/",
+    params={"size": "mediana", "district": "LAS CONDES", "page_size": 3},
+    headers={"Authorization": f"Api-Key {os.environ['CAUZE_API_KEY']}"},
 )
+print(res.json())
 ```
+
 </CodeGroup>
 
-## 3. Emite una factura
+La respuesta trae empresas reales con su tramo de ventas, rubro y comuna:
 
-Haz un `POST` a `/api/v2/documents/` con el detalle del documento. En sandbox se emite contra el ambiente de certificación del SII.
+```json
+{
+  "year": 2024,
+  "count": 1284,
+  "page": 1,
+  "page_size": 3,
+  "results": [
+    {
+      "tax_id": "76543210-3",
+      "name": "CONSTRUCTORA VEGA SPA",
+      "size": "mediana",
+      "employees": 40,
+      "sector": "CONSTRUCCION",
+      "district": "LAS CONDES"
+    }
+  ]
+}
+```
 
-<Note>Cuando el documento queda emitido, la respuesta trae su `id` y el folio asignado por el SII.</Note>
+Si recibes `401`, revisa que el header sea exactamente `Authorization: Api-Key <tu_key>` (con `Api-Key`, no `Bearer`). Más detalle en [Autenticación](/user-guide/authentication).
 
-## 4. Pasa a producción
+## 3. Emite una factura de prueba
 
-Cuando estés listo, crea una API key de **producción** en la consola. El mismo código funciona: solo cambias la key.
+Con una key de sandbox, `POST /v2/documents/batch/` **simula** la emisión: el documento se crea y se puede consultar, pero no va al SII y su folio tiene la forma `SANDBOX-{n}`. En sandbox no se exige la clave del SII de la empresa emisora.
+
+Usa como emisor (`document_issuer.rut`) el RUT de una empresa que tengas conectada en tu cuenta. Para conectar una, mira [Cauze Connect](/api-reference/v2/connect/cauze-connect) (en sandbox, la conexión también es de prueba).
+
+Puedes hacerlo con curl o con los SDKs oficiales (`npm install cauze` o `pip install cauze`, ver [SDKs](/sdks/introduccion)):
+
+<CodeGroup>
+
+```bash curl
+curl -X POST https://api.cauze.ai/v2/documents/batch/ \
+  -H "Authorization: Api-Key $CAUZE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: primera-factura-001" \
+  -H "X-Use-Defaults: true" \
+  -d '{
+    "documents": [
+      {
+        "dte_type": { "code": "33" },
+        "document_issuer": { "rut": "RUT_DE_TU_EMPRESA" },
+        "document_receiver": { "rut": "98765432-1", "business_name": "Cliente Importante Ltda" },
+        "details": [
+          { "item_name": "Servicio de consultoría", "quantity": 1, "unit_price": 100000 }
+        ]
+      }
+    ]
+  }'
+```
+
+```ts Node.js (SDK)
+import Cauze from "cauze";
+
+const cauze = new Cauze({ apiKey: process.env.CAUZE_API_KEY });
+
+const batch = await cauze.documents.createBatch(
+  {
+    documents: [
+      {
+        dte_type: { code: "33" },
+        document_issuer: { rut: "RUT_DE_TU_EMPRESA" },
+        document_receiver: { rut: "98765432-1", business_name: "Cliente Importante Ltda" },
+        details: [{ item_name: "Servicio de consultoría", quantity: 1, unit_price: 100000 }],
+      },
+    ],
+  },
+  { useDefaults: true, idempotencyKey: "primera-factura-001" },
+);
+
+const result = await cauze.documents.waitForBatch(batch.batch_id);
+console.log(result.documents[0].status, result.documents[0].document?.folio);
+```
+
+```python Python (SDK)
+from cauze import Cauze
+
+cauze = Cauze()  # lee CAUZE_API_KEY
+
+batch = cauze.documents.create_batch(
+    [
+        {
+            "dte_type": {"code": "33"},
+            "document_issuer": {"rut": "RUT_DE_TU_EMPRESA"},
+            "document_receiver": {"rut": "98765432-1", "business_name": "Cliente Importante Ltda"},
+            "details": [{"item_name": "Servicio de consultoría", "quantity": 1, "unit_price": 100000}],
+        }
+    ],
+    use_defaults=True,
+    idempotency_key="primera-factura-001",
+)
+
+result = cauze.documents.wait_for_batch(batch["batch_id"])
+print(result["documents"][0]["status"])
+```
+
+</CodeGroup>
+
+- `X-Use-Defaults: true` (`useDefaults` / `use_defaults` en los SDKs) completa la fecha, la actividad y la dirección con los datos por defecto de cada empresa.
+- `Idempotency-Key` (`idempotencyKey` / `idempotency_key`) evita duplicados: si repites la llamada con la misma clave, recibes el mismo lote sin volver a emitir.
+
+La respuesta es `202` con un `batch_id` y el resultado de cada documento. El estado final también llega por [webhook](/guias/webhooks).
+
+## Siguientes pasos
+
+<CardGroup cols={2}>
+  <Card title="Emitir facturas en lote" icon="layer-group" href="/guias/emision-masiva">
+    Hasta 500 documentos por llamada, con idempotencia y resultados por webhook.
+  </Card>
+  <Card title="Recibir avisos de estado" icon="bell" href="/guias/webhooks">
+    Configura webhooks y verifica la firma HMAC.
+  </Card>
+  <Card title="Construir un agente de IA" icon="robot" href="/agentes/introduccion">
+    Usa el servidor MCP o tool calling sobre la API REST.
+  </Card>
+  <Card title="Pasar a producción" icon="rocket" href="/precios">
+    Precios en UF por empresa y qué cambia al salir de sandbox.
+  </Card>
+</CardGroup>

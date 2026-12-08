@@ -1,0 +1,258 @@
+---
+title: 'Cauze Connect: conectar empresas al SII desde tu SaaS'
+sidebarTitle: 'Cauze Connect'
+description: 'Cauze Connect es el widget con el que tus usuarios conectan su empresa (SII, facturador de mercado o banco) a tu SaaS sin que veas su clave. Sesión, iframe, eventos y webhook connection.active.'
+---
+
+# Cauze Connect
+
+El widget que abres en tu app para que **tu usuario final** conecte su
+empresa. La clave del SII (o del facturador, o del banco) viaja a Cauze.
+Tu backend nunca la ve.
+
+En v2 la clave no se manda por API: conectas con este widget y guardas el
+`connection_id` (`cred_…`), que es lo único que tu SaaS conoce de la empresa.
+
+<Frame caption="Esto ve tu usuario. Tú solo recibes el cred_….">
+  <img src="/images/connect/02-sii-gratuito.png" alt="Cauze Connect — SII gratuito" />
+</Frame>
+
+## Integra en tres llamadas
+
+<Steps>
+  <Step title="Tu backend abre una sesión">
+    `POST /api/v2/connect-sessions/` con tu API key. Te devuelve un
+    `client_token` de 30 minutos. Si ya conoces el RUT, mándalo como `tax_id`
+    y el widget no lo vuelve a pedir.
+
+```bash
+curl -X POST "https://api.cauze.ai/v2/connect-sessions/" \
+  -H "Authorization: Api-Key TU_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "capabilities": ["invoicing"],
+    "app_name": "Mi SaaS",
+    "tax_id": "78.152.641-K",
+    "external_customer_id": "cus_912"
+  }'
+```
+
+```json
+{
+  "connect_session_id": "cses_7391028471023",
+  "client_token": "cst_9f2b…",
+  "expires_at": "2026-09-25T18:30:00Z"
+}
+```
+  </Step>
+  <Step title="Tu frontend abre el widget">
+    Iframe o ventana. El `token` es el `client_token`. `tax_id` en la URL
+    gana sobre el de la sesión.
+
+```html
+<iframe src="https://cauze.ai/connect?token=cst_9f2b…&tax_id=78.152.641-K"
+        width="460" height="660" frameborder="0"></iframe>
+```
+
+```js
+window.addEventListener('message', (event) => {
+  if (event.origin !== 'https://cauze.ai') return;
+  if (event.data.source !== 'cauze-connect') return;
+
+  if (event.data.event === 'success') {
+    // event.data.connection_id → "cred_…" (es la credencial)
+    closeModal();
+  }
+  if (event.data.event === 'exit') closeModal();
+});
+```
+
+    | `event` | Para qué |
+    |---------|----------|
+    | `open` | El widget cargó |
+    | `success` | El flujo terminó. Cierra el modal. **No** es la fuente de verdad |
+    | `exit` | El usuario cerró antes de terminar |
+
+    <Warning>
+    `success` y `exit` solo mueven tu
+    interfaz. La conexión existe cuando tu backend recibe
+    `connection.active` o
+    `GET /api/v2/connections/enrollments/{enrollment_id}/` la muestra lista.
+    </Warning>
+  </Step>
+  <Step title="Tu backend guarda la conexión">
+    Cuando el SII valida la clave, el webhook trae el `cred_…`. Con eso emites.
+    También puedes listarlas con
+    [`GET /connections/`](/api-reference/v2/connections/list).
+
+```json
+{
+  "event": "connection.active",
+  "data": {
+    "connection_id": "cred_5028174639201",
+    "company_id": "ment_4829301923847",
+    "external_customer_id": "cus_912"
+  }
+}
+```
+  </Step>
+</Steps>
+
+### Body de la sesión
+
+| Campo | Requerido | Qué hace |
+|-------|-----------|----------|
+| `capabilities` | | `invoicing`, `sii_data`, `banking`. Default `["invoicing"]` |
+| `tax_id` | | RUT de la empresa. El widget salta ese paso |
+| `app_name` | | El nombre que ve el usuario adentro |
+| `external_customer_id` | | Tu id de cliente. Vuelve en el webhook |
+| `environment` | | `sandbox` o `production`. Default: el de la API key |
+| `return_url` | | A dónde vuelve al terminar |
+| `theme_config` | | `accent_color` (`#RRGGBB`), `logo_url` y `bank_layout` (`"grid"` por defecto o `"list"`) para el selector de bancos. Si no lo mandas, usa tu marca de la consola |
+
+### Tu marca en el widget
+
+En la consola de developers, en **Personalización**, eliges el nombre que ve tu
+usuario, tu color y tu logo (PNG, JPG o WebP, hasta 500 KB). Desde ahí, toda
+sesión nueva sale con tu marca. Si una sesión trae su propio `app_name` o
+`theme_config`, eso manda: así puedes mostrar otra marca por cliente.
+
+### Query del widget
+
+| Parámetro | Requerido | Qué hace |
+|-----------|-----------|----------|
+| `token` | Sí | El `client_token` |
+| `tax_id` | | RUT. Si viene acá y en la sesión, gana la URL |
+| `rut` | | Alias de `tax_id` |
+
+<Warning>
+El `client_token` es de un solo uso y dura 30 minutos. Créalo cuando el
+usuario va a conectar, no antes. Una API key de sandbox no abre producción.
+</Warning>
+
+## Reautorizar un banco
+
+Cuando una conexión de banco queda en `requires_action`, no abras una sesión
+desde cero: [`POST /connections/{connection_id}/reauthorizations/`](/api-reference/v2/connections/reauthorize)
+te devuelve un `client_token` con la empresa y el banco ya elegidos, y la
+conexión conserva su `connection_id` al terminar.
+
+## Lo que ve tu usuario
+
+<Tabs>
+  <Tab title="SII gratuito">
+    <Columns cols={2}>
+      <Frame caption="1. RUT de la empresa — no aparece si mandaste tax_id.">
+        <img src="/images/connect/01-empresa.png" alt="Widget: RUT de la empresa" />
+      </Frame>
+      <Frame caption="2. Detectamos SII. El RUT del representante se formatea solo.">
+        <img src="/images/connect/02-sii-gratuito.png" alt="Widget: SII gratuito" />
+      </Frame>
+    </Columns>
+  </Tab>
+  <Tab title="Facturador de mercado">
+    <Columns cols={2}>
+      <Frame caption="1. Detectamos Haulmer, Bsale, Nubox…">
+        <img src="/images/connect/03-mercado-detectado.png" alt="Widget: facturador detectado" />
+      </Frame>
+      <Frame caption="2. Usuario y clave del facturador — no la del SII.">
+        <img src="/images/connect/04-mercado-usuario.png" alt="Widget: usuario de Haulmer" />
+      </Frame>
+    </Columns>
+    <Frame caption="3. Respaldo XML/PDF y migración a Cauze: 1 día hábil, aviso por correo.">
+      <img src="/images/connect/05-mercado-migrar.png" alt="Widget: respaldar y migrar" />
+    </Frame>
+  </Tab>
+  <Tab title="Banco">
+    <Columns cols={2}>
+      <Frame caption="1. Elige el banco.">
+        <img src="/images/connect/06-banco.png" alt="Widget: selector de banco" />
+      </Frame>
+      <Frame caption="2. RUT de la persona y clave.">
+        <img src="/images/connect/07-banco-clave.png" alt="Widget: clave del banco" />
+      </Frame>
+    </Columns>
+    <Frame caption="3. El banco aceptó la clave: cuentas y saldos. Ahí sale success.">
+      <img src="/images/connect/08-cuentas.png" alt="Widget: cuentas conectadas" />
+    </Frame>
+  </Tab>
+</Tabs>
+
+## Cuándo el enrolamiento es exitoso
+
+El widget no avisa éxito al recibir la clave. Se queda en pantalla
+mientras la institución responde. Si la clave está mala, el error queda
+adentro y el usuario reintenta: no hay `success`. `success` sale cuando el
+flujo terminó; `exit` sale solo si la persona cierra antes.
+
+El `postMessage` mueve tu modal. El webhook
+dice si la credencial quedó.
+
+| Qué ves | Qué significa |
+|---------|----------------|
+| `success` | El flujo terminó. Cierra el modal y guarda el `connection_id` |
+| `exit` | Cerró antes de terminar. No hay conexión nueva |
+| `connection.active` | La institución aceptó la clave. Esta es la confirmación |
+| `connection.requires_action` | La clave no sirvió. El widget deja reintentar |
+
+### SII
+
+El login no termina en el request. La respuesta trae `status: "connecting"`
+y un `enrollment_id` (`cenr_…`). El widget espera en
+`ws/connect/{client_token}/` y manda `success` solo con `valid`.
+
+```json
+{
+  "enrollment_id": "cenr_8420193847261",
+  "company_id": "ment_4829301923847",
+  "status": "connecting"
+}
+```
+
+Puedes esperar el webhook o consultar
+`GET /api/v2/connections/enrollments/{enrollment_id}/` hasta `valid`,
+`invalid` o `error`.
+
+### Banco
+
+El widget no manda `success` cuando guarda la clave. Se queda en
+“estamos leyendo tus cuentas” hasta que el banco contesta.
+
+- El banco aceptó y hay cuentas: el widget las muestra y ahí manda
+  `success` con el `cred_…`. Tu backend recibe `connection.active`.
+- La clave es inválida: el error queda en el widget, el usuario puede
+  corregirla, y no hay `success`. Tu backend recibe
+  `connection.requires_action`.
+- El usuario cierra antes: `exit`. Eso no confirma la conexión. Si el banco igual acepta la clave, llega `connection.active`.
+
+Guardar la clave con estado interno `VALID` no es la confirmación. La
+confirmación es `connection.active`, cuando el banco ya listó las cuentas.
+
+<Note>
+Algunos bancos (por ejemplo **Banco Internacional**) piden un **código de
+verificación**: después del RUT y la clave, el widget muestra un paso para
+ingresar el código que le llega al usuario por SMS. El progreso es interactivo
+(por WebSocket), así que no tienes que hacer nada: el widget maneja el paso del
+código y, al confirmarlo, deja el dispositivo enrolado para que las próximas
+lecturas no vuelvan a pedirlo. Tu backend recibe `connection.active` igual que
+con cualquier otro banco.
+</Note>
+
+Los movimientos no vienen en ese aviso. Cuando la cartola está sincronizada
+se leen como documentos tipo 100:
+`GET /api/v2/documents/?master_entity_id={empresa}&dte_type__code__in=100`.
+
+Responde 2xx al webhook y procesa después. Puede llegarte dos veces.
+
+Para ver o cortar conexiones usa
+[`GET /connections/`](/api-reference/v2/connections/list) y
+[`DELETE /connections/{connection_id}/`](/api-reference/v2/connections/delete),
+que la deja `inactive` y suelta la clave.
+
+## Qué viaja por tu app
+
+|  | Tu aplicación | Cauze |
+|--|---------------|--------|
+| Clave del SII / facturador / banco | Nunca | Cifrada |
+| Credencial (`cred_…`) | Sí | Sí |
+| Documentos, movimientos, registros | Sí | Sí |
