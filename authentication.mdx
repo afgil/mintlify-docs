@@ -1,0 +1,23 @@
+---
+title: "Autenticación"
+description: "API keys y el header Authorization."
+---
+
+Cauze autentica cada request con una **API key** en el header `Authorization`, con el esquema `Api-Key`.
+
+```bash
+Authorization: Api-Key TU_API_KEY
+```
+
+## Sandbox y producción
+
+- **Sandbox**: gratis, para desarrollar y probar. Emite contra el ambiente de certificación del SII y no genera cobros.
+- **Producción**: emite documentos reales ante el SII y lee datos reales. Se paga por uso.
+
+Creas y revocas tus keys en la sección *API keys* de la [consola](https://cauze.ai/login). La key completa se muestra **una sola vez** al crearla.
+
+<Warning>Nunca expongas tu API key en el frontend ni en un repositorio público. Trátala como una contraseña y guárdala en una variable de entorno del servidor.</Warning>
+
+## Empresas
+
+Tu cuenta puede operar varias empresas. En las llamadas que lo requieren, indicas sobre qué empresa operas según la referencia de cada endpoint.

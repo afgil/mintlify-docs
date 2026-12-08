@@ -1,0 +1,44 @@
+---
+title: "Quickstart"
+description: "Emite tu primer documento con la API de Cauze."
+---
+
+## 1. Crea tu cuenta y una API key
+
+Entra a [la consola](https://cauze.ai/signup), crea tu cuenta y genera una **API key de sandbox** en la sección *API keys*. La key completa se muestra una sola vez: guárdala.
+
+## 2. Autentica
+
+Todas las llamadas usan el header `Authorization: Api-Key`.
+
+<CodeGroup>
+```bash cURL
+curl https://api.cauze.ai/api/v2/documents/ \
+  -H "Authorization: Api-Key TU_API_KEY"
+```
+
+```js Node
+const r = await fetch("https://api.cauze.ai/api/v2/documents/", {
+  headers: { Authorization: "Api-Key TU_API_KEY" },
+});
+const data = await r.json();
+```
+
+```python Python
+import requests
+r = requests.get(
+    "https://api.cauze.ai/api/v2/documents/",
+    headers={"Authorization": "Api-Key TU_API_KEY"},
+)
+```
+</CodeGroup>
+
+## 3. Emite una factura
+
+Haz un `POST` a `/api/v2/documents/` con el detalle del documento. En sandbox se emite contra el ambiente de certificación del SII.
+
+<Note>Cuando el documento queda emitido, la respuesta trae su `id` y el folio asignado por el SII.</Note>
+
+## 4. Pasa a producción
+
+Cuando estés listo, crea una API key de **producción** en la consola. El mismo código funciona: solo cambias la key.

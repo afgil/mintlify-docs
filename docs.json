@@ -1,0 +1,25 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Cauze",
+  "colors": { "primary": "#2f8fc4", "light": "#5aabd6", "dark": "#0b2338" },
+  "favicon": "/favicon.svg",
+  "logo": { "light": "/logo/light.svg", "dark": "/logo/dark.svg" },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentación",
+        "groups": [
+          { "group": "Empieza", "pages": ["introduction", "quickstart", "authentication"] },
+          { "group": "Guías", "pages": ["guides/facturacion", "guides/sii", "guides/bancos", "connect", "mcp"] },
+          { "group": "Referencia", "pages": ["errors"] }
+        ]
+      }
+    ]
+  },
+  "navbar": {
+    "links": [{ "label": "Soporte", "href": "https://cauze.ai" }],
+    "primary": { "type": "button", "label": "Crear cuenta", "href": "https://cauze.ai/signup" }
+  },
+  "footer": { "socials": { "website": "https://cauze.ai" } }
+}

@@ -1,0 +1,26 @@
+---
+title: "Lectura del SII"
+description: "Compras, ventas, libros y F29."
+---
+
+Cauze lee del SII el registro de compras y ventas (RCV), el detalle de cada DTE y los datos tributarios.
+
+## Libros de compras y ventas
+
+```bash
+curl "https://api.cauze.ai/api/v1/book-summaries/" \
+  -H "Authorization: Api-Key TU_API_KEY"
+```
+
+Trae el resumen del libro (compras o ventas) por período.
+
+## Sincronización
+
+Las lecturas del SII y de los bancos se sincronizan de forma asíncrona. Pides una sincronización y consultas su estado:
+
+- `POST /api/v1/sync-requests/` inicia una sincronización.
+- `GET /api/v1/sync-status/` consulta el estado.
+
+## F29
+
+El resumen del F29 y el crédito/débito de IVA están disponibles por período. Revisa la referencia para el detalle de cada campo.

@@ -1,0 +1,38 @@
+---
+title: "Facturación electrónica"
+description: "Emite DTE ante el SII: facturas, boletas y notas."
+---
+
+Con Cauze emites documentos tributarios electrónicos (DTE) ante el SII: facturas, boletas, notas de crédito y débito, y guías de despacho. La firma y los folios van incluidos.
+
+## Emitir un documento
+
+```bash
+curl https://api.cauze.ai/api/v2/documents/ \
+  -H "Authorization: Api-Key TU_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "...": "detalle del documento" }'
+```
+
+La respuesta trae el `id` del documento y el folio asignado por el SII.
+
+## Emisión por lote
+
+Para varios documentos en una sola llamada:
+
+```bash
+curl https://api.cauze.ai/api/v2/documents/batch/ \
+  -H "Authorization: Api-Key TU_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "documents": [ ... ] }'
+```
+
+Consultas el estado del lote en `GET /api/v2/documents/batch/{batch_id}/`.
+
+## Consultar documentos
+
+- `GET /api/v2/documents/` lista tus documentos.
+- `GET /api/v2/documents/{document_id}/` trae el detalle de uno.
+- `GET /api/v2/documents/{document_id}/states/` trae el historial de estados ante el SII.
+
+<Note>El cuerpo exacto de cada tipo de documento está en la referencia de la API. Los ejemplos de arriba están simplificados.</Note>
