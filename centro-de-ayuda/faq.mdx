@@ -1,0 +1,88 @@
+---
+title: 'Preguntas frecuentes'
+sidebarTitle: 'Preguntas frecuentes'
+description: 'Respuestas rápidas a las dudas más comunes sobre la API de Cauze: cuenta, sandbox, conexiones, facturación, cobros, errores y precios.'
+---
+
+Las dudas más comunes al integrar Cauze, agrupadas por tema. Si no encuentras lo que buscas, abre el chat en la consola o escríbenos a [soporte@cauze.ai](mailto:soporte@cauze.ai).
+
+## Cuenta y acceso
+
+<AccordionGroup>
+  <Accordion title="¿Qué es Cauze?">
+    Cauze es una API REST para conectar tu software con el SII y con todos los bancos de Chile: emite documentos tributarios electrónicos (DTE) como facturador de mercado, lee compras y ventas del SII, consulta libros y F29, cobra con link de pago, cede facturas y lee movimientos bancarios. Todo sobre la misma API.
+  </Accordion>
+  <Accordion title="¿Cómo creo una cuenta y entro a la consola?">
+    Crea tu cuenta gratis en [cauze.ai](https://cauze.ai). Entras a la consola, donde generas API keys, conectas empresas y ves tus datos. No necesitas tarjeta para probar en sandbox.
+  </Accordion>
+  <Accordion title="¿Necesito tarjeta para empezar?">
+    No. El sandbox es gratis y sin tarjeta. Solo agregas medio de pago cuando pasas a producción, donde se cobra por uso.
+  </Accordion>
+</AccordionGroup>
+
+## Sandbox y producción
+
+<AccordionGroup>
+  <Accordion title="¿Cuál es la diferencia entre sandbox y producción?">
+    El sandbox usa datos de prueba y no llega al SII ni a bancos reales: ideal para integrar sin riesgo. Producción opera sobre empresas y documentos reales. No es un modo global: cada API key y cada empresa es sandbox o producción.
+  </Accordion>
+  <Accordion title="¿Cómo paso de sandbox a producción?">
+    Crea una API key de producción en la consola y conecta la empresa real con sus credenciales. El mismo código funciona cambiando la key.
+  </Accordion>
+  <Accordion title="Mi request en sandbox da un error que no esperaba">
+    Revisa la guía de [errores en sandbox](/guias/errores-en-sandbox): algunos errores se simulan a propósito para que pruebes tu manejo de fallos.
+  </Accordion>
+</AccordionGroup>
+
+## Conexiones
+
+<AccordionGroup>
+  <Accordion title="¿Cómo conecto la empresa de un cliente?">
+    Embebe [Cauze Connect](/api-reference/v2/connect/cauze-connect) en tu producto: tu cliente autoriza su SII y sus bancos sin que tú manejes sus claves. La clave viaja cifrada y tu software nunca la ve.
+  </Accordion>
+  <Accordion title="¿Qué se puede conectar?">
+    Lectura del SII (RCV, F29, DTE emitidos y recibidos), certificado digital para emitir, y lectura bancaria (movimientos y saldos de los principales bancos de Chile).
+  </Accordion>
+  <Accordion title="Una conexión aparece con 'Error de acceso'">
+    Significa que la credencial dejó de validar (clave cambiada, vencida o SII/banco caído). El cliente debe reautorizar la conexión. Recibes el estado en el webhook `credential.error`.
+  </Accordion>
+</AccordionGroup>
+
+## Facturación y cobros
+
+<AccordionGroup>
+  <Accordion title="¿Cómo emito una factura por la API?">
+    Conecta la empresa con su certificado, y haz un POST a `/api/v2/documents/batch`. Mira el [quickstart](/quickstart) para tu primera llamada.
+  </Accordion>
+  <Accordion title="¿Puedo cobrar con link de pago?">
+    Sí, con la [API de Recaudación](/api-reference/v2/payment-requests/introduction): generas un cobro y recibes el estado del pago por webhook.
+  </Accordion>
+  <Accordion title="¿Cómo sé cuándo cambia el estado de un documento en el SII?">
+    Te llega por el webhook `document.status_changed`, o lo consultas en los [estados de documento](/api-reference/v2/document-states/list).
+  </Accordion>
+</AccordionGroup>
+
+## Webhooks y errores
+
+<AccordionGroup>
+  <Accordion title="¿Cómo recibo eventos en mi servidor?">
+    Registra un endpoint en la consola (sección Webhooks) o por la [API](/api-reference/v2/webhooks-pages/create). Cauze te envía un POST firmado (HMAC-SHA256) por cada evento. Responde 2xx en menos de 5 s; si fallas, reintentamos con backoff hasta 24 h.
+  </Accordion>
+  <Accordion title="¿Qué significa cada código de error?">
+    Cada error está documentado en la [referencia de errores](/api-reference/v2/errors), con la causa y cómo resolverlo.
+  </Accordion>
+  <Accordion title="Me llega un 402 'payment_required'">
+    El endpoint que usaste requiere una API key de producción con plan activo. Actívalo en la consola.
+  </Accordion>
+</AccordionGroup>
+
+## Precios
+
+<AccordionGroup>
+  <Accordion title="¿Cuánto cuesta?">
+    El sandbox es gratis. En producción se cobra por uso, sin precio mínimo. Mira [precios](/precios) para el detalle por empresa y por volumen.
+  </Accordion>
+  <Accordion title="¿Dónde veo mi consumo y mi facturación?">
+    En la consola, en Ajustes. Ahí ves el uso, el plan y el medio de pago.
+  </Accordion>
+</AccordionGroup>

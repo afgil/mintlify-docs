@@ -19,9 +19,12 @@
         "tab": "Guía de Usuario",
         "groups": [
           {
-            "group": "Soporte",
+            "group": "Centro de ayuda",
             "pages": [
-              "soporte"
+              "soporte",
+              "centro-de-ayuda/primeros-pasos",
+              "centro-de-ayuda/faq",
+              "centro-de-ayuda/problemas-comunes"
             ]
           },
           {

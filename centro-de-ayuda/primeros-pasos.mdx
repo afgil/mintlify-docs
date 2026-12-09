@@ -1,0 +1,38 @@
+---
+title: 'Cómo empezar con Cauze'
+sidebarTitle: 'Cómo empezar'
+description: 'Guía rápida para dar tus primeros pasos con la API de Cauze: cuenta, API key de sandbox, primera llamada y conectar una empresa.'
+---
+
+En 10 minutos tienes tu primera integración andando. No necesitas tarjeta.
+
+<Steps>
+  <Step title="Crea tu cuenta">
+    Entra a [cauze.ai](https://cauze.ai) y crea tu cuenta. Caes directo en la consola de developers.
+  </Step>
+  <Step title="Crea una API key de sandbox">
+    En la consola, sección **API keys**, crea una key de **sandbox**. Es gratis y opera sobre datos de prueba, sin tocar el SII ni bancos reales.
+  </Step>
+  <Step title="Haz tu primer request">
+    Autentica con tu API key en el header. Por ejemplo, lista documentos:
+    ```bash
+    curl https://api.cauze.ai/api/v2/documents/ \
+      -H "Authorization: Api-Key TU_API_KEY"
+    ```
+    Revisa el [quickstart](/quickstart) para emitir tu primera factura de prueba.
+  </Step>
+  <Step title="Conecta una empresa">
+    Para operar sobre una empresa real, embebe [Cauze Connect](/api-reference/v2/connect/cauze-connect) en tu producto. Tu cliente autoriza su SII y sus bancos sin que tú manejes sus claves.
+  </Step>
+  <Step title="Pasa a producción">
+    Cuando estés listo, crea una API key de **producción** y agrega medio de pago en la consola. El mismo código funciona cambiando la key. Se cobra por uso, sin precio mínimo.
+  </Step>
+</Steps>
+
+## ¿Prefieres hacerlo con IA?
+
+Puedes integrar Cauze desde Claude, ChatGPT o Cursor con el [servidor MCP](/user-guide/mcp): emites, consultas y pruebas conversando, sin escribir el cliente a mano.
+
+## ¿Te trabaste?
+
+Abre el chat en la consola, revisa las [preguntas frecuentes](/centro-de-ayuda/faq) o escríbenos a [soporte@cauze.ai](mailto:soporte@cauze.ai).

@@ -1,0 +1,55 @@
+---
+title: 'Problemas comunes y soluciones'
+sidebarTitle: 'Problemas comunes'
+description: 'Soluciones a los problemas más frecuentes al integrar la API de Cauze: autenticación, conexiones, emisión y webhooks.'
+---
+
+Si algo no funciona, lo más probable es que sea uno de estos casos.
+
+## Autenticación
+
+<AccordionGroup>
+  <Accordion title="Recibo 401 'unauthenticated'">
+    Falta el header o la API key es inválida. Usa `Authorization: Api-Key TU_API_KEY`. Revisa que la key no esté revocada en la consola y que no mezcles una key de sandbox con datos de producción.
+  </Accordion>
+  <Accordion title="Recibo 403 'company_not_accessible'">
+    La empresa no está conectada a tu cuenta, o la key no tiene permiso sobre ella. Conéctala con [Cauze Connect](/api-reference/v2/connect/cauze-connect) y verifica en la sección Conexiones.
+  </Accordion>
+</AccordionGroup>
+
+## Conexiones y credenciales
+
+<AccordionGroup>
+  <Accordion title="Una empresa aparece con 'Error de acceso'">
+    La credencial dejó de validar: clave del SII cambiada o vencida, o el SII/banco estuvo caído. El cliente debe reautorizar la conexión. Escucha el webhook `credential.error` para enterarte al toque.
+  </Accordion>
+  <Accordion title="No veo los documentos o movimientos recién conectados">
+    La primera lectura puede tardar unos minutos. Consulta el estado de sincronización en la [API de Consultas](/api-reference/v2/sync/status) o espera el webhook correspondiente.
+  </Accordion>
+</AccordionGroup>
+
+## Emisión de documentos
+
+<AccordionGroup>
+  <Accordion title="Mi factura queda 'pendiente' y no llega al SII">
+    Revisa que la empresa tenga certificado digital válido y folios disponibles. Si el SII está caído, Cauze reintenta solo con backoff; puedes reintentar más tarde sin duplicar (usa el mismo identificador de lote).
+  </Accordion>
+  <Accordion title="Error 'sii_rejected'">
+    El SII rechazó el documento por un dato inválido (RUT, montos, referencias). El detalle viene en la respuesta. Corrige y reemite.
+  </Accordion>
+</AccordionGroup>
+
+## Webhooks
+
+<AccordionGroup>
+  <Accordion title="No me llegan los webhooks">
+    Verifica que tu endpoint responda **2xx** en menos de 5 s y que sea `https://`. Si falla, reintentamos con backoff hasta 24 h. Revisa la firma `Cauze-Signature` (HMAC-SHA256 con tu secreto) para validar que vienen de Cauze.
+  </Accordion>
+  <Accordion title="Recibo eventos duplicados">
+    Puede pasar en reintentos. Haz tu handler idempotente usando el id del evento.
+  </Accordion>
+</AccordionGroup>
+
+## ¿Sigues trabado?
+
+Abre el chat en la consola o escríbenos a [soporte@cauze.ai](mailto:soporte@cauze.ai) con el endpoint, el `request_id` de la respuesta y si fue en sandbox o producción. Así lo resolvemos rápido.
