@@ -1,22 +1,50 @@
 ---
 title: 'Preguntas frecuentes'
 sidebarTitle: 'Preguntas frecuentes'
-description: 'Respuestas rápidas a las dudas más comunes sobre la API de Cauze: cuenta, sandbox, conexiones, facturación, cobros, errores y precios.'
+description: 'Respuestas rápidas a las dudas reales de developers integrando la API de Cauze: master_entity_id, sandbox, DTE, API bancaria, errores, precios y MCP.'
 ---
 
-Las dudas más comunes al integrar Cauze, agrupadas por tema. Si no encuentras lo que buscas, abre el chat en la consola o escríbenos a [soporte@cauze.ai](mailto:soporte@cauze.ai).
+Las dudas más comunes al integrar Cauze, sacadas de las preguntas reales de developers. Si no encuentras lo que buscas, abre el chat en la consola o escríbenos a [soporte@cauze.ai](mailto:soporte@cauze.ai).
+
+## Lo más preguntado
+
+<AccordionGroup>
+  <Accordion title="¿Cómo obtengo el master_entity_id de mi empresa (o de la empresa demo)?">
+    Es el `id` de la empresa en Cauze y lo necesitas para casi todas las llamadas. Lístalo con:
+    ```bash
+    curl https://api.cauze.ai/api/auth/master-entities/ \
+      -H "Authorization: Api-Key TU_API_KEY"
+    ```
+    Cada empresa trae su `id` (el `master_entity_id`) y su `tax_id`. En sandbox, ahí aparece la **empresa demo**. También lo ves en la consola, en **Conexiones**, bajo el nombre de cada empresa.
+  </Accordion>
+  <Accordion title="¿Puedo leer datos del SII sin activar la facturación?">
+    Sí. La **lectura** del SII (registro de compras y ventas, F29, DTE emitidos y recibidos) solo necesita la credencial del SII de la empresa. El **certificado digital** se requiere solo para **emitir** documentos. Puedes conectar una empresa solo para leer, sin activar la facturación.
+  </Accordion>
+  <Accordion title="¿Qué tipos de DTE puedo emitir? ¿Incluye guía de despacho?">
+    Puedes emitir factura, boleta, nota de crédito, nota de débito, **guía de despacho (DTE 52)**, factura de exportación y boleta de honorarios. Mira la [referencia de documentos](/api-reference/v2/documents/list) y las guías de emisión.
+  </Accordion>
+  <Accordion title="¿La API bancaria entrega el RUT del pagador? Tengo transferencias sin RUT.">
+    Los movimientos incluyen la contraparte **cuando el banco la expone**. Algunas transferencias llegan sin RUT porque el banco no lo entrega en la cartola; en esos casos el campo viene vacío. Revisa la [API Bancaria](/api-reference/v2/banking/introduction) para los campos disponibles por institución.
+  </Accordion>
+</AccordionGroup>
 
 ## Cuenta y acceso
 
 <AccordionGroup>
   <Accordion title="¿Qué es Cauze?">
-    Cauze es una API REST para conectar tu software con el SII y con todos los bancos de Chile: emite documentos tributarios electrónicos (DTE) como facturador de mercado, lee compras y ventas del SII, consulta libros y F29, cobra con link de pago, cede facturas y lee movimientos bancarios. Todo sobre la misma API.
+    Una API REST para conectar tu software con el SII y con todos los bancos de Chile: emite DTE como facturador de mercado, lee compras y ventas del SII, consulta libros y F29, cobra con link de pago, cede facturas y lee movimientos bancarios.
   </Accordion>
-  <Accordion title="¿Cómo creo una cuenta y entro a la consola?">
-    Crea tu cuenta gratis en [cauze.ai](https://cauze.ai). Entras a la consola, donde generas API keys, conectas empresas y ves tus datos. No necesitas tarjeta para probar en sandbox.
+  <Accordion title="¿Cómo creo mi cuenta y entro a la consola?">
+    Crea tu cuenta gratis en [cauze.ai](https://cauze.ai). Caes en la consola, donde generas API keys, conectas empresas y ves tus datos. El sandbox es gratis y sin tarjeta.
   </Accordion>
-  <Accordion title="¿Necesito tarjeta para empezar?">
-    No. El sandbox es gratis y sin tarjeta. Solo agregas medio de pago cuando pasas a producción, donde se cobra por uso.
+  <Accordion title="No recuerdo mi contraseña / no puedo iniciar sesión">
+    Usa **"¿Olvidaste tu contraseña?"** en el login, o la opción de **iniciar sesión con código al correo**, justo debajo del botón de Iniciar Sesión. También puedes entrar con Google.
+  </Accordion>
+  <Accordion title="¿Una persona natural puede usar Cauze sin tener empresa?">
+    Para emitir necesitas una empresa (o actuar como persona con inicio de actividades en el SII). Para boletas de honorarios basta la persona. Si tu caso es particular, escríbenos y te orientamos.
+  </Accordion>
+  <Accordion title="¿Cómo elimino mi cuenta?">
+    Escríbenos a [soporte@cauze.ai](mailto:soporte@cauze.ai) desde el correo de la cuenta y la damos de baja. Si tienes empresas conectadas, primero se desconectan.
   </Accordion>
 </AccordionGroup>
 
@@ -24,41 +52,41 @@ Las dudas más comunes al integrar Cauze, agrupadas por tema. Si no encuentras l
 
 <AccordionGroup>
   <Accordion title="¿Cuál es la diferencia entre sandbox y producción?">
-    El sandbox usa datos de prueba y no llega al SII ni a bancos reales: ideal para integrar sin riesgo. Producción opera sobre empresas y documentos reales. No es un modo global: cada API key y cada empresa es sandbox o producción.
+    El sandbox usa datos de prueba y no llega al SII ni a bancos reales. Producción opera sobre empresas y documentos reales. No es un modo global: cada API key y cada empresa es sandbox o producción.
   </Accordion>
-  <Accordion title="¿Cómo paso de sandbox a producción?">
-    Crea una API key de producción en la consola y conecta la empresa real con sus credenciales. El mismo código funciona cambiando la key.
+  <Accordion title="Quiero probar la emisión en sandbox pero no encuentro la empresa demo">
+    Lista tus empresas con `GET /api/auth/master-entities/` (ver arriba): la empresa demo de sandbox aparece ahí con su `master_entity_id`. Con ese id haces el POST a `/api/v2/documents/batch`.
   </Accordion>
-  <Accordion title="Mi request en sandbox da un error que no esperaba">
-    Revisa la guía de [errores en sandbox](/guias/errores-en-sandbox): algunos errores se simulan a propósito para que pruebes tu manejo de fallos.
-  </Accordion>
-</AccordionGroup>
-
-## Conexiones
-
-<AccordionGroup>
-  <Accordion title="¿Cómo conecto la empresa de un cliente?">
-    Embebe [Cauze Connect](/api-reference/v2/connect/cauze-connect) en tu producto: tu cliente autoriza su SII y sus bancos sin que tú manejes sus claves. La clave viaja cifrada y tu software nunca la ve.
-  </Accordion>
-  <Accordion title="¿Qué se puede conectar?">
-    Lectura del SII (RCV, F29, DTE emitidos y recibidos), certificado digital para emitir, y lectura bancaria (movimientos y saldos de los principales bancos de Chile).
-  </Accordion>
-  <Accordion title="Una conexión aparece con 'Error de acceso'">
-    Significa que la credencial dejó de validar (clave cambiada, vencida o SII/banco caído). El cliente debe reautorizar la conexión. Recibes el estado en el webhook `credential.error`.
+  <Accordion title="En sandbox me sale un error que no esperaba">
+    Algunos errores se simulan a propósito para que pruebes tu manejo de fallos. Revisa [errores en sandbox](/guias/errores-en-sandbox).
   </Accordion>
 </AccordionGroup>
 
-## Facturación y cobros
+## Facturación y DTE
 
 <AccordionGroup>
   <Accordion title="¿Cómo emito una factura por la API?">
-    Conecta la empresa con su certificado, y haz un POST a `/api/v2/documents/batch`. Mira el [quickstart](/quickstart) para tu primera llamada.
+    Conecta la empresa con su certificado y haz un POST a `/api/v2/documents/batch` con el `master_entity_id` y el detalle. Mira el [quickstart](/quickstart).
   </Accordion>
-  <Accordion title="¿Puedo cobrar con link de pago?">
-    Sí, con la [API de Recaudación](/api-reference/v2/payment-requests/introduction): generas un cobro y recibes el estado del pago por webhook.
+  <Accordion title="Mi solicitud de facturación quedó en 'invalid'">
+    Significa que el documento no pasó validación (RUT, montos, referencias o folios). El detalle del motivo viene en la respuesta de la solicitud. Corrige y reemite.
   </Accordion>
-  <Accordion title="¿Cómo sé cuándo cambia el estado de un documento en el SII?">
-    Te llega por el webhook `document.status_changed`, o lo consultas en los [estados de documento](/api-reference/v2/document-states/list).
+  <Accordion title="Mi factura quedó sin folio tras un error 'sii_unavailable'">
+    El SII estuvo caído al momento de tomar el folio. Cauze reintenta solo con backoff; puedes reintentar más tarde con el **mismo identificador de lote** para no duplicar. Si persiste, escríbenos con el id del documento.
+  </Accordion>
+  <Accordion title="¿Cómo obtengo el certificado público del firmante de los DTE de una empresa?">
+    Está disponible por soporte: escríbenos con el RUT de la empresa y te entregamos el certificado público usado para firmar sus documentos.
+  </Accordion>
+</AccordionGroup>
+
+## API bancaria y tarjetas
+
+<AccordionGroup>
+  <Accordion title="¿Cómo extraigo los movimientos de tarjetas de crédito?">
+    Las tarjetas se leen por la [API Bancaria](/api-reference/v2/banking/introduction), junto a las cuentas. Conecta la credencial del banco y consulta los movimientos de la tarjeta de la empresa.
+  </Accordion>
+  <Accordion title="¿Cada cuánto se actualizan los movimientos?">
+    La sincronización corre periódicamente (por defecto cada pocas horas). Puedes forzar una sincronización con la [API de Consultas](/api-reference/v2/movements/sync) y enterarte de movimientos nuevos por webhook.
   </Accordion>
 </AccordionGroup>
 
@@ -66,23 +94,37 @@ Las dudas más comunes al integrar Cauze, agrupadas por tema. Si no encuentras l
 
 <AccordionGroup>
   <Accordion title="¿Cómo recibo eventos en mi servidor?">
-    Registra un endpoint en la consola (sección Webhooks) o por la [API](/api-reference/v2/webhooks-pages/create). Cauze te envía un POST firmado (HMAC-SHA256) por cada evento. Responde 2xx en menos de 5 s; si fallas, reintentamos con backoff hasta 24 h.
+    Registra un endpoint en la consola (Webhooks) o por [API](/api-reference/v2/webhooks-pages/create). Cauze envía un POST firmado (HMAC-SHA256) por cada evento. Responde 2xx en menos de 5 s; si fallas, reintentamos con backoff hasta 24 h.
   </Accordion>
   <Accordion title="¿Qué significa cada código de error?">
     Cada error está documentado en la [referencia de errores](/api-reference/v2/errors), con la causa y cómo resolverlo.
   </Accordion>
-  <Accordion title="Me llega un 402 'payment_required'">
-    El endpoint que usaste requiere una API key de producción con plan activo. Actívalo en la consola.
+  <Accordion title="Me llega un 402 'payment_required' o 'developer_console_required'">
+    El endpoint que usaste requiere una API key de producción con plan activo, o estás intentando conectar una empresa real desde la web de developers. Actívalo o conéctala desde la consola.
   </Accordion>
 </AccordionGroup>
 
 ## Precios
 
 <AccordionGroup>
-  <Accordion title="¿Cuánto cuesta?">
-    El sandbox es gratis. En producción se cobra por uso, sin precio mínimo. Mira [precios](/precios) para el detalle por empresa y por volumen.
+  <Accordion title="¿El precio es por empresa o por cuenta conectada?">
+    El cobro es por empresa conectada en producción, por uso, sin precio mínimo. El sandbox es gratis. Mira [precios](/precios) para el detalle y los tramos por volumen.
+  </Accordion>
+  <Accordion title="Soy un integrador con muchas empresas, ¿hay plan por volumen o anual?">
+    Sí, hay condiciones para integradores con volumen. Escríbenos a [soporte@cauze.ai](mailto:soporte@cauze.ai) o habla con el equipo desde el chat para una propuesta.
   </Accordion>
   <Accordion title="¿Dónde veo mi consumo y mi facturación?">
-    En la consola, en Ajustes. Ahí ves el uso, el plan y el medio de pago.
+    En la consola, en Ajustes: ahí ves el uso, el plan y el medio de pago.
+  </Accordion>
+</AccordionGroup>
+
+## Agentes de IA (MCP)
+
+<AccordionGroup>
+  <Accordion title="¿Cómo configuro el MCP para ver el saldo de las cuentas?">
+    Conecta el [servidor MCP](/user-guide/mcp) con tu API key. El saldo de las cuentas se expone una vez que la empresa tiene la credencial bancaria conectada y sincronizada; no requiere configuración extra en el MCP.
+  </Accordion>
+  <Accordion title="¿Puedo emitir y consultar desde Claude o ChatGPT?">
+    Sí. Con el [MCP](/user-guide/mcp) emites, consultas y pruebas conversando, sin escribir el cliente a mano.
   </Accordion>
 </AccordionGroup>
