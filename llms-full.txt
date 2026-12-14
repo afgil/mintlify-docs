@@ -12,7 +12,7 @@ Este archivo resume qué es Cauze, cuándo conviene usarla y dónde está cada p
 - Servidor MCP: `https://mcp.cauze.ai/mcp` (Streamable HTTP, OAuth 2.1 con PKCE y registro dinámico; sin API key). Claude Code: `claude mcp add --transport http cauze https://mcp.cauze.ai/mcp`
 - Precio de la API (developers): Facturación 0,5 UF al mes por empresa enrolada (incluye 100 documentos y 1.000 boletas al mes; adicional 0,004 UF por documento y 0,0004 UF por boleta, cobrado el mes siguiente), Lectura SII 0,2 UF, bancos 0,2 UF por banco con lectura diaria (0,35 UF cada 3 horas), recaudación 2% + IVA. Sandbox gratis, sin mínimo, solo API. Los planes web (desde 0,3 UF) son otro producto. Detalle: https://docs.cauze.ai/precios
 - API keys en https://developers.cauze.ai/console. Las keys nuevas nacen en sandbox: la emisión se simula (folio `SANDBOX-{n}`) y nada llega al SII. El sandbox es gratis.
-- Emisión masiva: `POST /v2/documents/batch/`, hasta 500 documentos por llamada, con header `Idempotency-Key` (reintentar con la misma clave no vuelve a emitir) y `X-Use-Defaults: true`. El resultado llega por webhook (`document.issued`, `document.rejected`, `document.issue_failed`), firmado con HMAC-SHA256 en `X-Pana-Signature` sobre el cuerpo crudo.
+- Emisión masiva: `POST /v2/documents/batch/`, hasta 500 documentos por llamada, con header `Idempotency-Key` (reintentar con la misma clave no vuelve a emitir) y `X-Use-Defaults: true`. El resultado llega por webhook (`document.issued`, `document.rejected`, `document.issue_failed`), firmado con HMAC-SHA256 en `X-Cauze-Signature` sobre el cuerpo crudo.
 - Las empresas se conectan con Cauze Connect (widget); el integrador nunca ve la clave del SII. Una API key opera sobre todas las empresas conectadas a su usuario.
 - Documentos: factura 33, factura exenta 34, boleta 39, boleta exenta 41, factura de compra 46, guía de despacho 52, nota de débito 56, nota de crédito 61, boleta de honorarios 80 y 90, exportación 110, 111 y 112.
 - Ids de la API v2: strings opacos con prefijo (`docu_…` documento, `ment_…` empresa, `cred_…` conexión, `dowe_…` webhook).
@@ -473,16 +473,16 @@ Cada notificación incluye los siguientes headers:
 ```
 Content-Type: application/json
 User-Agent: Pana-Webhook/1.0
-X-Pana-Event: document.issued
-X-Pana-Delivery: unique-delivery-id-per-attempt
+X-Cauze-Event: document.issued
+X-Cauze-Delivery: unique-delivery-id-per-attempt
 ```
 
 Si configuraste una clave secreta, también recibirás:
 ```
-X-Pana-Signature: hmac-sha256-signature
+X-Cauze-Signature: hmac-sha256-signature
 ```
 
-> **Consejo:** Para mayor seguridad, configura una clave secreta (secret) para verificar la autenticidad de las notificaciones mediante la firma HMAC-SHA256 incluida en el header X-Pana-Signature.
+> **Consejo:** Para mayor seguridad, configura una clave secreta (secret) para verificar la autenticidad de las notificaciones mediante la firma HMAC-SHA256 incluida en el header X-Cauze-Signature.
 
 ### Siguientes Pasos
 
@@ -854,7 +854,7 @@ curl -X POST https://api.cauze.ai/v2/webhooks/ \
 
 ### 3. Verifica la firma
 
-Si el webhook tiene `secret`, cada envío trae `X-Pana-Signature`: el HMAC-SHA256 en hexadecimal **del cuerpo crudo de la petición** con tu secret. Calcula la firma sobre los bytes tal como llegaron, antes de parsear el JSON.
+Si el webhook tiene `secret`, cada envío trae `X-Cauze-Signature`: el HMAC-SHA256 en hexadecimal **del cuerpo crudo de la petición** con tu secret. Calcula la firma sobre los bytes tal como llegaron, antes de parsear el JSON.
 
 ```javascript Node.js (Express)
 
@@ -865,7 +865,7 @@ app.post("/webhooks/cauze", express.raw({ type: "application/json" }), (req, res
     .createHmac("sha256", process.env.CAUZE_WEBHOOK_SECRET)
     .update(req.body) // Buffer con el cuerpo crudo
     .digest("hex");
-  const received = req.get("X-Pana-Signature") || "";
+  const received = req.get("X-Cauze-Signature") || "";
   const valid =
     received.length === expected.length &&
     crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received));
@@ -889,20 +889,20 @@ def cauze_webhook():
     expected = hmac.new(
         os.environ["CAUZE_WEBHOOK_SECRET"].encode(), raw, hashlib.sha256
     ).hexdigest()
-    if not hmac.compare_digest(expected, request.headers.get("X-Pana-Signature", "")):
+    if not hmac.compare_digest(expected, request.headers.get("X-Cauze-Signature", "")):
         return "", 401
     event = request.get_json()
     # Encola el trabajo y responde rápido
     return "", 200
 ```
 
-Otros headers útiles: `X-Pana-Event-Type` (el evento), `X-Pana-Event-Id` (id del evento), `X-Pana-Delivery` (id del intento de entrega) y `X-Pana-Timestamp`.
+Otros headers útiles: `X-Cauze-Event-Type` (el evento), `X-Cauze-Event-Id` (id del evento), `X-Cauze-Delivery` (id del intento de entrega) y `X-Cauze-Timestamp`.
 
 ### 4. Responde rápido y sin duplicar
 
 - Responde `2xx` en menos de 2 segundos y procesa el evento en segundo plano.
 - Si tu endpoint falla, Cauze reintenta con espera creciente (1 minuto, 5 minutos, 15 minutos, 1 hora, 6 horas).
-- Un reintento repite el mismo evento: guarda `X-Pana-Event-Id` y descarta los que ya procesaste.
+- Un reintento repite el mismo evento: guarda `X-Cauze-Event-Id` y descarta los que ya procesaste.
 
 ### 5. Pruébalo
 
@@ -3875,7 +3875,7 @@ Para verificar que las notificaciones provienen realmente de Cauze, puedes confi
 
 ##### Cómo verificar la firma
 
-`X-Pana-Signature` es el HMAC-SHA256, en hexadecimal, **del cuerpo crudo de la petición** calculado con tu secret. Calcula la firma sobre los bytes tal como llegaron, antes de parsear el JSON: si vuelves a serializar el objeto (con otro orden de llaves o espacios), la firma no va a calzar.
+`X-Cauze-Signature` es el HMAC-SHA256, en hexadecimal, **del cuerpo crudo de la petición** calculado con tu secret. Calcula la firma sobre los bytes tal como llegaron, antes de parsear el JSON: si vuelves a serializar el objeto (con otro orden de llaves o espacios), la firma no va a calzar.
 
 **Node.js (Express):**
 
@@ -3920,7 +3920,7 @@ def verify_signature(raw_body: bytes, signature: str, secret: str) -> bool:
 
 # En tu endpoint
 raw_body = request.get_data()  # bytes, sin parsear
-if not verify_signature(raw_body, request.headers.get('X-Pana-Signature'), os.environ['WEBHOOK_SECRET']):
+if not verify_signature(raw_body, request.headers.get('X-Cauze-Signature'), os.environ['WEBHOOK_SECRET']):
     return {'error': 'Invalid signature'}, 401
 event = request.get_json()
 ```
@@ -3931,11 +3931,11 @@ Cada notificación incluye los siguientes headers:
 
 - `Content-Type: application/json`
 - `User-Agent: Pana-Webhook/1.0`
-- `X-Pana-Event-Id`: ID único del evento (UUID)
-- `X-Pana-Event-Type`: Tipo de evento (ej: `document.issued`)
-- `X-Pana-Timestamp`: Timestamp ISO 8601 del evento
-- `X-Pana-Delivery`: ID único del intento de entrega (UUID)
-- `X-Pana-Signature`: Firma HMAC SHA-256 (si configuraste un secret)
+- `X-Cauze-Event-Id`: ID único del evento (UUID)
+- `X-Cauze-Event-Type`: Tipo de evento (ej: `document.issued`)
+- `X-Cauze-Timestamp`: Timestamp ISO 8601 del evento
+- `X-Cauze-Delivery`: ID único del intento de entrega (UUID)
+- `X-Cauze-Signature`: Firma HMAC SHA-256 (si configuraste un secret)
 
 ### Eventos soportados
 
@@ -6603,12 +6603,12 @@ Referencias a otros documentos (solo para notas de crédito). Cada elemento cont
 
 **additional_info (String):**
 
-> **Importante:** Este campo solo tiene efecto si tu empresa usa el **PDF propio** (PDF personalizado de Tu Pana) o emite con el **facturador de mercado**. Si tu empresa usa el PDF oficial del SII, el texto se guarda y se devuelve en la API, pero **no aparece en el PDF**.
+> **Importante:** Este campo solo tiene efecto si tu empresa usa el **PDF propio** (PDF personalizado de Cauze) o emite con el **facturador de mercado**. Si tu empresa usa el PDF oficial del SII, el texto se guarda y se devuelve en la API, pero **no aparece en el PDF**.
 
 - **Descripción:** Texto libre que se imprime en un recuadro **"Información adicional"** al final del PDF, justo antes del timbre. Se envía dentro de cada elemento de `documents` (mismo nivel que `header`, `details`, etc.).
 - **Largo máximo:** 1000 caracteres. Los saltos de línea (`\n`) separan líneas dentro del recuadro.
 - **No se envía al SII:** no forma parte del XML del documento, solo del PDF.
-- **Dónde aparece:** solo en el PDF propio de Tu Pana o del facturador de mercado (ver aviso arriba).
+- **Dónde aparece:** solo en el PDF propio de Cauze o del facturador de mercado (ver aviso arriba).
 - **Edición:** se puede cambiar mientras el documento es borrador; una vez emitido no se puede modificar.
 - **Lectura:** vuelve en la respuesta del batch, en el detalle (`GET /documents/{document_id}/`), en el listado y en los webhooks (`null` si no se envió).
 
@@ -7522,7 +7522,7 @@ Si al crear el documento enviaste `json_param`, la respuesta lo devuelve tal cua
 
 ### Información adicional (`additional_info`)
 
-Si al crear el documento enviaste `additional_info`, la respuesta lo devuelve en el campo `additional_info` (`null` si no se envió). Es el texto que se imprime en el recuadro "Información adicional" del PDF; no forma parte del XML enviado al SII. Solo se imprime si tu empresa usa el PDF propio de Tu Pana o emite con el facturador de mercado; con el PDF oficial del SII el texto se guarda pero no aparece en el PDF.
+Si al crear el documento enviaste `additional_info`, la respuesta lo devuelve en el campo `additional_info` (`null` si no se envió). Es el texto que se imprime en el recuadro "Información adicional" del PDF; no forma parte del XML enviado al SII. Solo se imprime si tu empresa usa el PDF propio de Cauze o emite con el facturador de mercado; con el PDF oficial del SII el texto se guarda pero no aparece en el PDF.
 
 ### Trazabilidad SII
 
@@ -12356,11 +12356,11 @@ Cada notificación incluye los siguientes headers:
 
 ```http
 Content-Type: application/json
-X-Pana-Event-Type: payment_request.paid
-X-Pana-Event-Id: <uuid>
-X-Pana-Timestamp: 2026-04-15T14:03:45Z
-X-Pana-Delivery: <delivery-uuid>
-X-Pana-Signature: <firma-hmac>
+X-Cauze-Event-Type: payment_request.paid
+X-Cauze-Event-Id: <uuid>
+X-Cauze-Timestamp: 2026-04-15T14:03:45Z
+X-Cauze-Delivery: <delivery-uuid>
+X-Cauze-Signature: <firma-hmac>
 ```
 
 ### Verificar la firma
@@ -12378,7 +12378,7 @@ def verify_signature(raw_body: bytes, signature: str, secret: str) -> bool:
 
 # En tu endpoint (Flask):
 raw_body = request.get_data()  # bytes, sin parsear
-if not verify_signature(raw_body, request.headers.get('X-Pana-Signature'), os.environ['CAUZE_WEBHOOK_SECRET']):
+if not verify_signature(raw_body, request.headers.get('X-Cauze-Signature'), os.environ['CAUZE_WEBHOOK_SECRET']):
     return {'error': 'Invalid signature'}, 401
 ```
 
@@ -12414,7 +12414,7 @@ Tu endpoint debe responder con `2xx` en menos de **120 segundos**. Si no respond
 | 5       | 1 hora después |
 | 6       | 6 horas después |
 
-Cada entrega tiene un `X-Pana-Delivery` único. Si recibes el mismo ID dos veces, es un reintento del mismo evento — tu endpoint debe ser idempotente.
+Cada entrega tiene un `X-Cauze-Delivery` único. Si recibes el mismo ID dos veces, es un reintento del mismo evento — tu endpoint debe ser idempotente.
 
 > **Consejo:** Usa el evento `webhook.test` disponible en el panel de Cauze para verificar que tu endpoint está recibiendo correctamente antes de ir a producción.
 
@@ -16077,7 +16077,7 @@ Tipo: object
 
 #### `WebhookEvent`
 
-Notificación enviada a la URL del webhook. Headers: `X-Pana-Event-Id`, `X-Pana-Event-Type`, `X-Pana-Timestamp`, `X-Pana-Delivery`, `X-Pana-Signature` (HMAC SHA-256 del cuerpo con el `secret`). Ver la guía de webhooks para el payload de cada evento.
+Notificación enviada a la URL del webhook. Headers: `X-Cauze-Event-Id`, `X-Cauze-Event-Type`, `X-Cauze-Timestamp`, `X-Cauze-Delivery`, `X-Cauze-Signature` (HMAC SHA-256 del cuerpo con el `secret`). Ver la guía de webhooks para el payload de cada evento.
 
 Tipo: object
 
@@ -16129,7 +16129,7 @@ Tipo: object
 - `export_data` (`ExportData`)
 - `transport_data` (`TransportData`)
 - `json_param` (object, nullable): Campos propios del cliente (objeto JSON libre, ej. `{"external_order_id": "PED-123"}`). Se guarda tal cual con el documento, vuelve en `GET /documents/{document_id}/` y en el listado, y permite buscar el documento con `json_param__<key>=<valor>` en `GET /documents/`. Úsalo para guardar tu propio identificador (ej. el `Idempotency-Key` o el id de tu pedido) y así reencontrar el documento aunque pierdas la respuesta de creación.
-- `additional_info` (string, nullable; ej: `Orden de compra N° 4500123 - Centro de costo: Operaciones`; máx. largo 1000): Texto libre (máximo 1000 caracteres) que se imprime en un recuadro "Información adicional" al final del PDF, justo antes del timbre. No se envía al SII: no forma parte del XML. Solo se imprime si tu empresa usa el PDF propio (PDF personalizado de Tu Pana) o emite con el facturador de mercado; en cualquier otro caso (PDF oficial del SII) el texto se guarda y se devuelve en la API, pero no aparece en el PDF. Los saltos de línea se respetan. No se puede modificar una vez emitido el documento.
+- `additional_info` (string, nullable; ej: `Orden de compra N° 4500123 - Centro de costo: Operaciones`; máx. largo 1000): Texto libre (máximo 1000 caracteres) que se imprime en un recuadro "Información adicional" al final del PDF, justo antes del timbre. No se envía al SII: no forma parte del XML. Solo se imprime si tu empresa usa el PDF propio (PDF personalizado de Cauze) o emite con el facturador de mercado; en cualquier otro caso (PDF oficial del SII) el texto se guarda y se devuelve en la API, pero no aparece en el PDF. Los saltos de línea se respetan. No se puede modificar una vez emitido el documento.
 - `commissions` (array de `LiquidationCommission`; máx. ítems 20): Sólo liquidación-factura (43): comisiones y otros cargos del mandatario. Su total con IVA queda en document_total.commission_amount; al mandante se le paga total_amount - commission_amount (MntTotal del DTE).
 
 #### `DteType`
@@ -16312,7 +16312,7 @@ Tipo: object
 - `updated_at` (string (date-time)): Fecha de última actualización (ISO 8601)
 - `has_trace` (boolean): true si el documento tiene al menos una traza registrada del SII.
 - `json_param` (object, nullable): Campos propios del cliente enviados en `json_param` al crear el documento. `null` si no se envió.
-- `additional_info` (string, nullable; ej: `Orden de compra N° 4500123 - Centro de costo: Operaciones`): Texto enviado en `additional_info` al crear el documento. `null` si no se envió. Solo se imprime en el PDF si la empresa usa el PDF propio de Tu Pana o el facturador de mercado.
+- `additional_info` (string, nullable; ej: `Orden de compra N° 4500123 - Centro de costo: Operaciones`): Texto enviado en `additional_info` al crear el documento. `null` si no se envió. Solo se imprime en el PDF si la empresa usa el PDF propio de Cauze o el facturador de mercado.
 
 #### `LatestTraceInfo`
 

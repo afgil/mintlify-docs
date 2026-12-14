@@ -46,7 +46,7 @@ curl -X POST https://api.cauze.ai/v2/webhooks/ \
 
 ## 3. Verifica la firma
 
-Si el webhook tiene `secret`, cada envío trae `X-Pana-Signature`: el HMAC-SHA256 en hexadecimal **del cuerpo crudo de la petición** con tu secret. Calcula la firma sobre los bytes tal como llegaron, antes de parsear el JSON.
+Si el webhook tiene `secret`, cada envío trae `X-Cauze-Signature`: el HMAC-SHA256 en hexadecimal **del cuerpo crudo de la petición** con tu secret. Calcula la firma sobre los bytes tal como llegaron, antes de parsear el JSON.
 
 <CodeGroup>
 
@@ -61,7 +61,7 @@ app.post("/webhooks/cauze", express.raw({ type: "application/json" }), (req, res
     .createHmac("sha256", process.env.CAUZE_WEBHOOK_SECRET)
     .update(req.body) // Buffer con el cuerpo crudo
     .digest("hex");
-  const received = req.get("X-Pana-Signature") || "";
+  const received = req.get("X-Cauze-Signature") || "";
   const valid =
     received.length === expected.length &&
     crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received));
@@ -85,7 +85,7 @@ def cauze_webhook():
     expected = hmac.new(
         os.environ["CAUZE_WEBHOOK_SECRET"].encode(), raw, hashlib.sha256
     ).hexdigest()
-    if not hmac.compare_digest(expected, request.headers.get("X-Pana-Signature", "")):
+    if not hmac.compare_digest(expected, request.headers.get("X-Cauze-Signature", "")):
         return "", 401
     event = request.get_json()
     # Encola el trabajo y responde rápido
@@ -94,13 +94,13 @@ def cauze_webhook():
 
 </CodeGroup>
 
-Otros headers útiles: `X-Pana-Event-Type` (el evento), `X-Pana-Event-Id` (id del evento), `X-Pana-Delivery` (id del intento de entrega) y `X-Pana-Timestamp`.
+Otros headers útiles: `X-Cauze-Event-Type` (el evento), `X-Cauze-Event-Id` (id del evento), `X-Cauze-Delivery` (id del intento de entrega) y `X-Cauze-Timestamp`.
 
 ## 4. Responde rápido y sin duplicar
 
 - Responde `2xx` en menos de 2 segundos y procesa el evento en segundo plano.
 - Si tu endpoint falla, Cauze reintenta con espera creciente (1 minuto, 5 minutos, 15 minutos, 1 hora, 6 horas).
-- Un reintento repite el mismo evento: guarda `X-Pana-Event-Id` y descarta los que ya procesaste.
+- Un reintento repite el mismo evento: guarda `X-Cauze-Event-Id` y descarta los que ya procesaste.
 
 ## 5. Pruébalo
 

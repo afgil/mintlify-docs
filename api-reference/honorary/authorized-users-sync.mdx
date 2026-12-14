@@ -34,7 +34,7 @@ Respuesta (`202 Accepted`):
 ## Cómo saber cuándo terminó
 
 El `channel_key` referencia un canal WebSocket interno usado por el frontend
-de Tu Pana (autenticación de sesión JWT) para mostrar el progreso en tiempo
+de Cauze (autenticación de sesión JWT) para mostrar el progreso en tiempo
 real. **Ese WebSocket no acepta API key** — si estás integrando desde afuera,
 la forma soportada es hacer **polling** de [Listar Usuarios Autorizados](/api-reference/honorary/authorized-users) hasta que `last_sync_status` sea
 `"done"` o `"error"`:
@@ -92,7 +92,7 @@ responde `400` pidiendo sincronizar primero.
 - Cuando el usuario final pide explícitamente "actualizar" el listado (botón
   de refrescar).
 - Después de que el cliente autorice a un nuevo usuario directamente en el
-  portal del SII, para que el cambio se refleje en Tu Pana.
+  portal del SII, para que el cambio se refleje en Cauze.
 
 ## Consideraciones importantes
 

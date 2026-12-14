@@ -80,11 +80,11 @@ Cada notificación incluye los siguientes headers:
 
 ```http
 Content-Type: application/json
-X-Pana-Event-Type: payment_request.paid
-X-Pana-Event-Id: <uuid>
-X-Pana-Timestamp: 2026-04-15T14:03:45Z
-X-Pana-Delivery: <delivery-uuid>
-X-Pana-Signature: <firma-hmac>
+X-Cauze-Event-Type: payment_request.paid
+X-Cauze-Event-Id: <uuid>
+X-Cauze-Timestamp: 2026-04-15T14:03:45Z
+X-Cauze-Delivery: <delivery-uuid>
+X-Cauze-Signature: <firma-hmac>
 ```
 
 ## Verificar la firma
@@ -102,7 +102,7 @@ def verify_signature(raw_body: bytes, signature: str, secret: str) -> bool:
 
 # En tu endpoint (Flask):
 raw_body = request.get_data()  # bytes, sin parsear
-if not verify_signature(raw_body, request.headers.get('X-Pana-Signature'), os.environ['CAUZE_WEBHOOK_SECRET']):
+if not verify_signature(raw_body, request.headers.get('X-Cauze-Signature'), os.environ['CAUZE_WEBHOOK_SECRET']):
     return {'error': 'Invalid signature'}, 401
 ```
 
@@ -138,7 +138,7 @@ Tu endpoint debe responder con `2xx` en menos de **120 segundos**. Si no respond
 | 5       | 1 hora después |
 | 6       | 6 horas después |
 
-Cada entrega tiene un `X-Pana-Delivery` único. Si recibes el mismo ID dos veces, es un reintento del mismo evento — tu endpoint debe ser idempotente.
+Cada entrega tiene un `X-Cauze-Delivery` único. Si recibes el mismo ID dos veces, es un reintento del mismo evento — tu endpoint debe ser idempotente.
 
 <Tip>
 Usa el evento `webhook.test` disponible en el panel de Cauze para verificar que tu endpoint está recibiendo correctamente antes de ir a producción.
