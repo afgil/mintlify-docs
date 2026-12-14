@@ -177,17 +177,17 @@ Cada notificación incluye los siguientes headers:
 ```
 Content-Type: application/json
 User-Agent: Pana-Webhook/1.0
-X-Pana-Event: document.issued
-X-Pana-Delivery: unique-delivery-id-per-attempt
+X-Cauze-Event: document.issued
+X-Cauze-Delivery: unique-delivery-id-per-attempt
 ```
 
 Si configuraste una clave secreta, también recibirás:
 ```
-X-Pana-Signature: hmac-sha256-signature
+X-Cauze-Signature: hmac-sha256-signature
 ```
 
 <Tip>
-Para mayor seguridad, configura una clave secreta (secret) para verificar la autenticidad de las notificaciones mediante la firma HMAC-SHA256 incluida en el header X-Pana-Signature.
+Para mayor seguridad, configura una clave secreta (secret) para verificar la autenticidad de las notificaciones mediante la firma HMAC-SHA256 incluida en el header X-Cauze-Signature.
 </Tip>
 
 ## Siguientes Pasos

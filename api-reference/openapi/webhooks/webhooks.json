@@ -392,7 +392,7 @@
             },
             "WebhookEvent": {
                 "type": "object",
-                "description": "Notificación enviada a la URL del webhook. Headers: `X-Pana-Event-Id`, `X-Pana-Event-Type`, `X-Pana-Timestamp`, `X-Pana-Delivery`, `X-Pana-Signature` (HMAC SHA-256 del cuerpo con el `secret`). Ver la guía de webhooks para el payload de cada evento.",
+                "description": "Notificación enviada a la URL del webhook. Headers: `X-Cauze-Event-Id`, `X-Cauze-Event-Type`, `X-Cauze-Timestamp`, `X-Cauze-Delivery`, `X-Cauze-Signature` (HMAC SHA-256 del cuerpo con el `secret`). Ver la guía de webhooks para el payload de cada evento.",
                 "properties": {
                     "event": {
                         "type": "string",

@@ -46,7 +46,7 @@ Para verificar que las notificaciones provienen realmente de Cauze, puedes confi
 
 #### Cómo verificar la firma
 
-`X-Pana-Signature` es el HMAC-SHA256, en hexadecimal, **del cuerpo crudo de la petición** calculado con tu secret. Calcula la firma sobre los bytes tal como llegaron, antes de parsear el JSON: si vuelves a serializar el objeto (con otro orden de llaves o espacios), la firma no va a calzar.
+`X-Cauze-Signature` es el HMAC-SHA256, en hexadecimal, **del cuerpo crudo de la petición** calculado con tu secret. Calcula la firma sobre los bytes tal como llegaron, antes de parsear el JSON: si vuelves a serializar el objeto (con otro orden de llaves o espacios), la firma no va a calzar.
 
 **Node.js (Express):**
 
@@ -91,7 +91,7 @@ def verify_signature(raw_body: bytes, signature: str, secret: str) -> bool:
 
 # En tu endpoint
 raw_body = request.get_data()  # bytes, sin parsear
-if not verify_signature(raw_body, request.headers.get('X-Pana-Signature'), os.environ['WEBHOOK_SECRET']):
+if not verify_signature(raw_body, request.headers.get('X-Cauze-Signature'), os.environ['WEBHOOK_SECRET']):
     return {'error': 'Invalid signature'}, 401
 event = request.get_json()
 ```
@@ -102,11 +102,11 @@ Cada notificación incluye los siguientes headers:
 
 - `Content-Type: application/json`
 - `User-Agent: Pana-Webhook/1.0`
-- `X-Pana-Event-Id`: ID único del evento (UUID)
-- `X-Pana-Event-Type`: Tipo de evento (ej: `document.issued`)
-- `X-Pana-Timestamp`: Timestamp ISO 8601 del evento
-- `X-Pana-Delivery`: ID único del intento de entrega (UUID)
-- `X-Pana-Signature`: Firma HMAC SHA-256 (si configuraste un secret)
+- `X-Cauze-Event-Id`: ID único del evento (UUID)
+- `X-Cauze-Event-Type`: Tipo de evento (ej: `document.issued`)
+- `X-Cauze-Timestamp`: Timestamp ISO 8601 del evento
+- `X-Cauze-Delivery`: ID único del intento de entrega (UUID)
+- `X-Cauze-Signature`: Firma HMAC SHA-256 (si configuraste un secret)
 
 ## Eventos soportados
 
